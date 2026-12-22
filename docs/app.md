@@ -72,7 +72,8 @@ The demo runs on Render's free plan: a tenth of a processor, 512 MB, and it slee
 
 - `lesnet/serve.py` answers with the page after about 0.2 s of processor time. The full web framework needs 0.7 s, so
   it is loaded only if something asks for `/predict`.
-- The model loads right behind the page, about 0.6 s of processor time, while the visitor is still lining up a photo.
+- The page asks for the model as soon as it opens, about 0.6 s of processor time, while the visitor is still lining up
+  a photo. Loading it any earlier would hold up the page.
 - A returning visitor gets the page from their own device at once, even while the server is asleep.
 - A first visit downloads about 0.4 MB. Scoring takes a fifth of a second on a desktop processor and a little over a
   second on the free plan. One photo is scored at a time, eight may wait, and the app quietly asks again after that.

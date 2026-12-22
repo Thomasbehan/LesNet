@@ -93,12 +93,12 @@ def chunks(handle, size):
 
 
 def app(global_config=None, folder='www', **settings):
-    """The site as a WSGI application, for `pserve production.ini`. Loads the model once the first page is out."""
-    made = Site(folder)
-    warm = threading.Timer(float(settings.get('warm_after', 1)), spot.answer, ('GET', '/ready', b''))
-    warm.daemon = True
-    warm.start()
-    return made
+    """The site as a WSGI application, for `pserve production.ini`.
+
+    The model is not loaded here. The page asks for it (/ready) as soon as it opens; loading it any earlier would take
+    a small machine's processor away from sending that page.
+    """
+    return Site(folder)
 
 
 def main(argv=None):

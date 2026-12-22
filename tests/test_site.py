@@ -4,7 +4,6 @@ import os
 import re
 import subprocess
 import sys
-import types
 
 import pytest
 from pyramid.request import Request
@@ -108,13 +107,12 @@ def test_static_host_sends_the_same_headers():
         '/static/app/*': site.cache_rule('/static/app/x')}
 
 
-def test_production_settings_start_the_quick_server(tmp_path, monkeypatch):
+def test_production_settings_start_the_quick_server_and_the_page_comes_before_the_model(tmp_path, monkeypatch):
     from paste.deploy import loadapp
-    started = []
-    monkeypatch.setattr(serve.spot, 'answer', lambda *a: started.append(a))
-    monkeypatch.setattr(serve.threading, 'Timer', lambda after, run, args: types.SimpleNamespace(
-        start=lambda: run(*args), daemon=False))
+    asked = []
+    monkeypatch.setattr(serve.spot, 'answer', lambda *a: asked.append(a) or (200, {}))
     site.build(str(tmp_path / 'www'))
     ini = site.shutil.copy(os.path.join(os.path.dirname(__file__), '..', 'production.ini'), tmp_path)
     app = loadapp(f'config:{ini}')
-    assert get(app, '/').status_int == 200 and started == [('GET', '/ready', b'')]
+    assert get(app, '/').status_int == 200 and asked == []
+    assert get(app, '/ready').status_int == 200 and asked == [('GET', '/ready', b'')]
