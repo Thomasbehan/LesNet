@@ -12,13 +12,12 @@ COPY lesnet ./lesnet
 RUN pip install .
 
 # Everything is fetched and built HERE, never while a visitor waits, and a missing dependency or a dead release
-# address fails the build, loudly: the pages, then a real photo's worth of pixels through the website's checker, then
-# the /predict model.
+# address fails the build, loudly: the pages, then a real photo's worth of pixels through the website's checker and
+# through /predict. Both use the one model in models/spot.
 RUN python -m commands.build_site --out www
 RUN python -c "from lesnet import spot; r = spot.desk.check(bytes(spot.PHOTO_BYTES)); print('checker OK:', r['kind'], r['ms'], 'ms')"
 RUN python -c "import lesnet.views.api as api; p = api._get_predictor(); \
-print('predictor OK:', api.JEPA_VARIANT, type(p).__name__, p.encoder.precision)" && \
-    test -f models/jepa/small/jepa_config.json
+import numpy; r = p.predict(numpy.full((400, 600, 3), 160, 'u1')); print('predictor OK:', type(p).__name__, sorted(r))"
 
 # The installed package is the one that runs; a second copy in /app would only shadow it.
 RUN rm -rf lesnet commands build *.egg-info setup.py MANIFEST.in README.md CHANGES.txt

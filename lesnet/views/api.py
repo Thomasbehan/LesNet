@@ -12,6 +12,7 @@ import requests
 from PIL import Image, ImageOps
 from pyramid.view import view_config
 
+from lesnet import spot
 from lesnet.config.model import ModelConfig
 from lesnet.ml.artifacts import BUNDLE_FILE, MODEL_FILE
 from lesnet.data.records import LesionRecord
@@ -21,18 +22,16 @@ from lesnet.models.bundle import ensure_bundle
 log = logging.getLogger(__name__)
 TRIAGE_ARTIFACTS_DIR = os.environ.get('LESNET_TRIAGE_ARTIFACTS', 'models/triage')
 DEFAULT_MODEL_ID = os.environ.get('LESNET_TRIAGE_MODEL', 'M-4s')
-# When set, serve the self-supervised JEPA encoder + probe head instead of the TF triage model
-# (research demo). Avoids importing TensorFlow at all in a torch-only environment.
+# /predict shares LesNet's own network with the website's checker (lesnet/spot.py), so the server holds one model.
+# The earlier ones are still here to compare against: LESNET_JEPA_VARIANT=small|medium|large serves a released DINOv2
+# model, LESNET_JEPA_ARTIFACTS one from a folder, LESNET_USE_TF=1 the TensorFlow triage model.
 JEPA_ARTIFACTS_DIR = os.environ.get('LESNET_JEPA_ARTIFACTS')
-# The live demo serves the JEPA family's small variant by default: it scores level with medium on the
-# held-out test split (docs/backbone-bakeoff.md) at ~165 MB RSS instead of ~435 MB, which matters on a
-# 512 MB instance. LESNET_JEPA_VARIANT=medium|large to override, LESNET_USE_TF=1 for the TF stack.
-JEPA_VARIANT = os.environ.get('LESNET_JEPA_VARIANT', 'small')
+JEPA_VARIANT = os.environ.get('LESNET_JEPA_VARIANT', '')
 JEPA_HOME = os.environ.get('LESNET_JEPA_HOME', 'models/jepa')
 USE_TF = os.environ.get('LESNET_USE_TF', '') == '1'
-# Uploads are shrunk to this long side at decode time — the size of the ISIC thumbnails the model
-# was trained on — and anything over UPLOAD_MAX_PIXELS is refused outright (see load_upload).
-UPLOAD_MAX_SIDE = 256
+# Uploads are shrunk to this long side at decode time, which leaves the middle square at least as large as the network
+# looks at, and anything over UPLOAD_MAX_PIXELS is refused outright (see load_upload).
+UPLOAD_MAX_SIDE = 512
 UPLOAD_MAX_PIXELS = 100_000_000
 
 _predictor = None
@@ -77,9 +76,11 @@ def _get_predictor():
         if JEPA_ARTIFACTS_DIR:  # explicit override: point at any artifacts directory
             from lesnet.jepa.serve import JEPADemoPredictor
             _predictor = JEPADemoPredictor(JEPA_ARTIFACTS_DIR)
-        elif not USE_TF:        # default: the released JEPA family, fetched on first use
+        elif JEPA_VARIANT:
             from lesnet.jepa.serve import JEPADemoPredictor
             _predictor = JEPADemoPredictor(_ensure_jepa_model(JEPA_VARIANT, JEPA_HOME))
+        elif not USE_TF:
+            _predictor = spot.Predictor(spot.desk.ready(), spot.desk.turn)
         else:
             from lesnet.ml.inference import TriagePredictor  # lazy: imports TensorFlow
             _ensure_triage_model(TRIAGE_ARTIFACTS_DIR)
@@ -96,7 +97,7 @@ def load_upload(stream, max_side=UPLOAD_MAX_SIDE, max_pixels=UPLOAD_MAX_PIXELS):
 
     A 12 MP phone photo decoded in full and then colour-corrected in float64 needs >1 GB, which
     OOM-killed the 512 MB demo instance on every real-world upload. The model only ever sees a
-    256 px ISIC-thumbnail-sized image, so shrinking first loses nothing: JPEG `draft` downscales in
+    small square, so shrinking first loses nothing: JPEG `draft` downscales in
     the DCT domain while decoding, EXIF rotation is honoured (phones store portrait sideways), and
     `thumbnail` brings the long side to `max_side`.
     """
@@ -108,6 +109,11 @@ def load_upload(stream, max_side=UPLOAD_MAX_SIDE, max_pixels=UPLOAD_MAX_PIXELS):
     image = ImageOps.exif_transpose(image).convert('RGB')
     image.thumbnail((max_side, max_side), Image.LANCZOS)
     return np.asarray(image)
+
+
+def _upload_side():
+    """The earlier models were fitted on uploads of these sizes."""
+    return 384 if USE_TF else 256 if JEPA_ARTIFACTS_DIR or JEPA_VARIANT else UPLOAD_MAX_SIDE
 
 
 def _optional_float(request, name):
@@ -141,7 +147,7 @@ def predict_api(request):
     if upload is None or not hasattr(upload, 'file'):
         return _abstain(request, 400, 'no_image', 'No image file was uploaded.')
     try:
-        image = load_upload(upload.file, max_side=384 if USE_TF else UPLOAD_MAX_SIDE)  # TF stack: 384 px
+        image = load_upload(upload.file, max_side=_upload_side())
     except UploadTooLarge as error:
         return _abstain(request, 413, 'too_large', str(error))
     except Exception as error:  # noqa: BLE001 - user-supplied input

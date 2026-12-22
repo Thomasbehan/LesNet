@@ -33,6 +33,7 @@ test
 /artifacts/
 /models/web/
 /models/jepa/
+/models/spot/
 # prevent models being commited to github
 **/*.h5
 *.h5

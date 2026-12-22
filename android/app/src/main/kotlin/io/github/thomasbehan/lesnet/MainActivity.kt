@@ -165,7 +165,7 @@ class MainActivity : ComponentActivity() {
                 try { Log.i(Brain.TAG, b.tryFaster()) } catch (e: Throwable) { Log.e(Brain.TAG, "starting afresh", e); checker = null }
             }
         }, 4000)
-        return Checker(heads, b::encode).also { checker = it }
+        return Checker(heads, b::read).also { checker = it }
     }
 
     /** Everything the page may load is in the app. Any other address gets an empty refusal. */

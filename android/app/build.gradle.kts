@@ -37,7 +37,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-val assembled = file("src/main/assets/model/encoder.onnx")
+val assembled = file("src/main/assets/model/model.onnx")
 tasks.named("preBuild") {
     doFirst {
         if (!assembled.exists()) throw GradleException("Run this first, from the top folder: python -m commands.build_phone_app")

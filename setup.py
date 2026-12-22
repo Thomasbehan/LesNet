@@ -16,8 +16,8 @@ requires = [
     'Pillow==12.3.0',
     'requests==2.34.2',
     'tqdm==4.68.2',
-    # /predict serves the JEPA family by default (views/api.py): its encoder runs in onnxruntime and its heads are
-    # joblib files. Both are RUNTIME dependencies; missing ones only show up on the first request.
+    # The network runs in onnxruntime. joblib is for the older JEPA models, which /predict can still be told to serve.
+    # Both are RUNTIME dependencies; missing ones only show up on the first request.
     'onnxruntime==1.27.0',
     'joblib>=1.4',
 ]
@@ -55,9 +55,17 @@ jepa_require = [
     'psutil>=5.9',           # measured inference-RSS budget gate
 ]
 
+# LesNet's own network (lesnet/spotnet/): training it and packing it for the app. pip install -e ".[spot]"
+spot_require = [
+    'torch>=2.6',
+    'timm>=1.0.20',
+    'onnx>=1.16',
+    'onnxscript>=0.1',
+]
+
 setup(
     name='lesnet',
-    version='5.2.0',
+    version='5.3.0',
     description='LesNet',
     long_description=README + '\n\n' + CHANGES,
     classifiers=[
@@ -80,6 +88,7 @@ setup(
         'train': train_require,
         'testing': tests_require,
         'jepa': jepa_require,
+        'spot': spot_require,
     },
     install_requires=requires,
     entry_points={

@@ -21,6 +21,7 @@ from lesnet.config.model import ModelConfig
 from lesnet.models.npu import plain
 
 ANDROID = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'android', 'app', 'src')
+SMALL = 100_000                                # weights with no more numbers than this keep their full size
 FONT = 'https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,100..151,300..700&display=swap'
 
 
@@ -64,38 +65,41 @@ def fetch_font():
     return rule.replace(where, 'font.woff2') + '\n', file.content
 
 
-def model(encoder, heads, out):
-    """The encoder's graph, its weights, and the small final step.
+def model(folder, out):
+    """The network's graph, its weights and its cut-offs.
 
-    The large weights are stored at half size. The scales and offsets keep their full size: they are a third of a
-    megabyte in all, and rounding them lowers every cancer score a little.
+    The large weights are stored at half size. The small ones keep their full size: they are three megabytes in all,
+    and rounding the scales among them lowers every cancer score a little.
     """
     import onnx
     os.makedirs(out, exist_ok=True)
-    export = os.path.join(encoder, 'export')
-    weights = np.fromfile(os.path.join(export, 'encoder_fp32.onnx.data'), '<f4')
+    weights = np.fromfile(os.path.join(folder, 'model.onnx.data'), '<f4')
     half = weights.astype('<f2')
     if not np.isfinite(half).all():
         raise ValueError('a weight is too large to store at half size')
     half.tofile(os.path.join(out, 'weights.bin'))
-    full = onnx.load(os.path.join(export, 'encoder_fp32.onnx'), load_external_data=False)
+    full = onnx.load(os.path.join(folder, 'model.onnx'), load_external_data=False)
     with open(os.path.join(out, 'whole.bin'), 'wb') as handle:         # where it goes, how many, then the numbers
         for tensor in full.graph.initializer:
-            if tensor.external_data and len(tensor.dims) == 1:
-                place = {e.key: int(e.value) for e in tensor.external_data if e.key != 'location'}
-                at, count = place['offset'] // 4, place['length'] // 4
+            if not tensor.external_data:
+                continue
+            if tensor.data_type != onnx.TensorProto.FLOAT:
+                raise ValueError(f'{tensor.name} is not made of ordinary numbers')
+            place = {e.key: int(e.value) for e in tensor.external_data if e.key != 'location'}
+            at, count = place.get('offset', 0) // 4, place['length'] // 4
+            if count <= SMALL:
                 handle.write(np.array([at, count], '<i4').tobytes() + weights[at:at + count].tobytes())
-    shutil.copyfile(os.path.join(export, 'encoder_fp32.onnx'), os.path.join(out, 'encoder.onnx'))
-    onnx.save(plain(full), os.path.join(out, 'encoder-npu.onnx'))       # the same weights, in steps an AI chip knows
-    shutil.copyfile(heads, os.path.join(out, 'heads.json'))
+    shutil.copyfile(os.path.join(folder, 'model.onnx'), os.path.join(out, 'model.onnx'))
+    onnx.save(plain(full), os.path.join(out, 'model-npu.onnx'))         # the same weights, in steps an AI chip knows
+    shutil.copyfile(os.path.join(folder, 'heads.json'), os.path.join(out, 'heads.json'))
 
 
-def answers(encoder, heads, out):
+def answers(folder, out):
     """What the website says about each sample photo, for the unit test to hold the phone to."""
     from PIL import Image
 
     from lesnet.spot import Checker
-    check = Checker(encoder, heads)
+    check = Checker(folder)
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     want = {}
@@ -116,17 +120,14 @@ def answers(encoder, heads, out):
 def main(argv=None):
     from lesnet.models.bundle import ensure_bundle
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--models', default='models/jepa', help='where released models are kept')
+    parser.add_argument('--models', default='models/spot', help='where released models are kept')
     args = parser.parse_args(argv)
-    encoder = ensure_bundle(ModelConfig.JEPA_URLS['small'], args.models, 'small',
-                            ['jepa_config.json', 'export/encoder_fp32.onnx.data'])
-    heads = os.path.join(ensure_bundle(ModelConfig.SPOT_URL, args.models, ModelConfig.SPOT_VERSION, ['heads.json']),
-                         'heads.json')
+    folder = ensure_bundle(ModelConfig.SPOT_URL, args.models, ModelConfig.SPOT_VERSION, ModelConfig.SPOT_FILES)
     assets = os.path.join(ANDROID, 'main', 'assets')
     shutil.rmtree(assets, ignore_errors=True)
     screens(os.path.join(assets, 'site'), fetch_font())
-    model(encoder, heads, os.path.join(assets, 'model'))
-    answers(encoder, heads, os.path.join(ANDROID, 'test', 'resources', 'samples'))
+    model(folder, os.path.join(assets, 'model'))
+    answers(folder, os.path.join(ANDROID, 'test', 'resources', 'samples'))
     size = sum(os.path.getsize(os.path.join(here, name)) for here, _, names in os.walk(assets) for name in names)
     print(f'{os.path.relpath(assets)}: {size / 1e6:.0f} MB')
     return 0

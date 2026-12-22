@@ -42,10 +42,10 @@
   function combine(rs, force) {
     const use = force ? rs : rs.filter((r) => r.kind === "spot"); if (!use.length) return { valid: false, why: rs[0].kind };
     const avg = (f) => use.reduce((s, r) => s + f(r), 0) / use.length;
-    const gen = avg((r) => r.gen), mel = avg((r) => r.mel), z = heads.dx.classes.map((_, i) => avg((r) => r.dx[i]));
+    const gen = avg((r) => r.gen), mel = avg((r) => r.mel), soft = heads.dx.temperature || 1, names = [...heads.dx.classes, ...(heads.dx.more || [])], z = names.map((_, i) => avg((r) => r.dx[i]) / soft);
     const m = Math.max(...z), e = z.map((v) => Math.exp(v - m)), t = e.reduce((a, b) => a + b, 0);
-    const dx = heads.dx.classes.map((label, i) => ({ label, p: e[i] / t })).sort((a, b) => b.p - a.p);
-    return { valid: true, used: use.length, gen, mel, dx, flagged: gen >= heads.gen.check || mel >= heads.mel.check, melFlag: mel >= heads.mel.check, soon: gen >= heads.gen.soon || mel >= heads.mel.soon, sameSpot: use.every((r) => alike(r.id, use[0].id)) };
+    const dx = names.map((label, i) => ({ label, p: e[i] / t })).sort((a, b) => b.p - a.p);
+    return { valid: true, used: use.length, gen, mel, dx, flagged: gen >= heads.gen.check || mel >= heads.mel.check, melFlag: mel >= heads.mel.check, soon: gen >= heads.gen.soon || mel >= heads.mel.soon, model: heads.version, same: heads.same, sameSpot: use.every((r) => alike(r.id, use[0].id)) };
   }
   const alike = (a, b) => { let s = 0; for (let i = 0; i < DIM; i++) s += a[i] * b[i]; return s >= heads.same; };
 
