@@ -120,8 +120,13 @@ from `setup.py`.
 
 **Signing.** Android only installs an update that is signed with the same key as the app already on the phone. Set
 `LESNET_KEYSTORE` (the key file's full path, with a key named `lesnet`) and `LESNET_KEYSTORE_PASSWORD` to sign with a
-lasting key. Without them the release build uses the debug key of the computer it was built on, so moving to another key
-means backing up the spots, removing the app and installing it again. An iPhone version needs a Mac and an Apple developer account.
+lasting key. Every published APK must use LesNet's own, whose certificate has this SHA-256 fingerprint:
+
+`3e047a02b3ff3fb9ba48e844ece56bf437a6618b6eda601346883be054d71872`
+
+`apksigner verify --print-certs LesNet-X.Y.Z.apk` shows it. Without the two settings a release build uses the debug key of
+the computer it was built on. Don't publish that one: moving from it to another key means backing up the spots, removing
+the app and installing it again. An iPhone version needs a Mac and an Apple developer account.
 
 ## Files
 
