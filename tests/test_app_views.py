@@ -22,6 +22,7 @@ def test_home_is_the_app_and_keeps_the_disclaimer(site):
     assert page.status_int == 200
     assert 'data-check=""' in page.text                              # photos go to this same server
     assert 'data-sw="/sw.js"' in page.text
+    assert '<small>Research preview</small>' in page.text                # on every screen, before anyone takes a photo
     script = get(site, re.search(r'src="(/static/app/app\.js[^"]*)"', page.text).group(1))
     assert 'Research and triage tool, not a diagnostic device.' in script.text
 
