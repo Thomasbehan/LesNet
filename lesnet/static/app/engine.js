@@ -121,11 +121,16 @@
     // Optical density split: shading + melanin + haemoglobin (absorbance directions after Tsumura et al.)
     const lin = new Float32Array(256); for (let i = 0; i < 256; i++) { const v = i / 255; lin[i] = Math.max(0.004, v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }
     const M = [[1, 0.4143, 0.2988], [1, 0.3570, 0.6838], [1, 0.8372, 0.6657]], I = inv(M), mel = new Float32Array(n), hb = new Float32Array(n), lum = new Float32Array(n);
+    const w = 128, k = S / w, shade = new Float32Array(w * w);
+    const cell = (i) => ((i / S / k) | 0) * w + (((i % S) / k) | 0);
     for (let i = 0; i < n; i++) {
       const r = -Math.log(lin[rgb[i * 3] | 0]), gg = -Math.log(lin[rgb[i * 3 + 1] | 0]), b = -Math.log(lin[rgb[i * 3 + 2] | 0]);
+      shade[cell(i)] += (I[0][0] * r + I[0][1] * gg + I[0][2] * b) / (k * k);
       mel[i] = I[1][0] * r + I[1][1] * gg + I[1][2] * b; hb[i] = I[2][0] * r + I[2][1] * gg + I[2][2] * b;
       lum[i] = 0.3 * rgb[i * 3] + 0.59 * rgb[i * 3 + 1] + 0.11 * rgb[i * 3 + 2];
     }
+    // Dense or deep pigment looks grey, blue or black, so the split calls it shade. Give back what light can't explain.
+    const dense = island(shade, w); for (let i = 0; i < n; i++) mel[i] += Math.max(0, dense[cell(i)] - 0.3);
     // Even lighting + local detail
     const ill = blur(lum, S, S >> 2), soft = blur(lum, S, 3), mid = blur(lum, S, 14); let mu = 0; for (let i = 0; i < n; i++) mu += ill[i] / n;
     const view = new Uint8ClampedArray(n * 4);
@@ -134,6 +139,33 @@
       for (let c = 0; c < 3; c++) view[i * 4 + c] = rgb[i * 3 + c] * gain + d; view[i * 4 + 3] = 255;
     }
     return { view, pigment: paint(blur(mel, S, 6), S, [[250, 240, 226], [214, 160, 104], [122, 68, 36], [34, 16, 12]]), blood: paint(blur(hb, S, 6), S, [[252, 240, 236], [240, 168, 156], [200, 48, 58], [84, 8, 30]]), glare, frames: m, glareLeft: glareN / n, glareFixed: fixed / n };
+  }
+  // How much darker each point is than the lightest way from it to the photo's edge. Shadows and creases run on to the
+  // edge and score nothing; a dark spot is an island in lighter skin and scores its full depth.
+  function island(v, w) {
+    const widen = (a, f) => {                                           // f over 5 cells across, then 5 down
+      for (const [step, line] of [[1, w], [w, 1]]) {
+        const o = new Float32Array(w * w);
+        for (let q = 0; q < w; q++) for (let x = 0; x < w; x++) {
+          let m = a[q * line + x * step]; const end = Math.min(w - 1, x + 2);
+          for (let j = Math.max(0, x - 2); j <= end; j++) m = f(m, a[q * line + j * step]);
+          o[q * line + x * step] = m;
+        }
+        a = o;
+      }
+      return a;
+    };
+    const a = widen(widen(blur(v, w, 1), Math.min), Math.max);          // drops hairs and creases, which bridge skin
+    const out = a.slice(), last = w * w - w - 1;
+    for (let y = 1; y < w - 1; y++) out.fill(-Infinity, y * w + 1, y * w + w - 1);
+    for (let more = true; more;) {                                      // the way out, by sweeping down and back up
+      more = false;
+      for (const [from, d] of [[w + 1, 1], [last - 1, -1]]) for (let i = from; i > w && i < last; i += d) {
+        if (i % w === 0 || i % w === w - 1) continue;
+        const t = Math.min(a[i], Math.max(out[i - d], out[i - d * w])); if (t > out[i]) { out[i] = t; more = true; }
+      }
+    }
+    return a.map((q, i) => q - out[i]);
   }
   const isGlare = (p, o) => p[o] > 214 && p[o + 2] > 188 && p[o] - p[o + 2] < 42;
   function inv(m) {
