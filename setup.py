@@ -13,7 +13,7 @@ requires = [
     'pyramid_jinja2==2.10.1',
     'waitress==3.0.2',
     'numpy==2.4.6',
-    'Pillow==12.3.0',
+    'Pillow==13.0.0',
     'requests==2.34.2',
     'tqdm==4.68.2',
     # /predict serves the JEPA family by default (views/api.py): its encoder runs in onnxruntime and its heads are
