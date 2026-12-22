@@ -3,7 +3,7 @@ import io
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from lesnet.views.api import UploadTooLarge, load_upload
 
@@ -39,6 +39,24 @@ def test_small_images_are_not_upscaled():
 def test_absurd_pixel_counts_are_refused():
     with pytest.raises(UploadTooLarge):
         load_upload(_jpeg(400, 300), max_pixels=100_000)
+
+
+@pytest.mark.parametrize('kind', ['JPEG', 'PNG', 'WEBP', 'MPO'])
+def test_photo_formats_are_read(kind):
+    buffer = io.BytesIO()
+    Image.new('RGB', (64, 48), (200, 150, 130)).save(buffer, kind)     # MPO: a JPEG with a second picture in it
+    assert load_upload(io.BytesIO(buffer.getvalue())).shape == (48, 64, 3)
+
+
+@pytest.mark.parametrize('kind', ['BMP', 'GIF', 'ICO', 'PPM', 'TGA', 'TIFF', 'XBM'])
+def test_other_formats_are_refused_unopened(kind):
+    buffer = io.BytesIO()
+    Image.new('1' if kind == 'XBM' else 'RGB', (64, 48)).save(buffer, kind)
+    Image.open(io.BytesIO(buffer.getvalue()))                          # a sound file, which Pillow itself would open
+    with pytest.raises(UnidentifiedImageError):
+        load_upload(io.BytesIO(buffer.getvalue()))
+    status, body = _predict({'image': _Upload(buffer.getvalue())})
+    assert status == 400 and body['reason'] == 'unreadable' and 'JPEG' in body['message']
 
 
 def test_non_images_raise():

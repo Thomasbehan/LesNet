@@ -33,6 +33,9 @@ USE_TF = os.environ.get('LESNET_USE_TF', '') == '1'
 # looks at, and anything over UPLOAD_MAX_PIXELS is refused outright (see load_upload).
 UPLOAD_MAX_SIDE = 512
 UPLOAD_MAX_PIXELS = 100_000_000
+# Pillow can open some 40 kinds of file, and most of its security holes are in the rare ones. Anyone can send a file
+# here, so only the kinds a phone or a browser saves photos as are tried.
+UPLOAD_FORMATS = ('JPEG', 'PNG', 'WEBP')
 
 _predictor = None
 
@@ -101,7 +104,7 @@ def load_upload(stream, max_side=UPLOAD_MAX_SIDE, max_pixels=UPLOAD_MAX_PIXELS):
     the DCT domain while decoding, EXIF rotation is honoured (phones store portrait sideways), and
     `thumbnail` brings the long side to `max_side`.
     """
-    image = Image.open(stream)
+    image = Image.open(stream, formats=UPLOAD_FORMATS)
     width, height = image.size
     if width * height > max_pixels:
         raise UploadTooLarge(f"Image is {width}x{height}; the limit is {max_pixels // 1_000_000} megapixels.")
@@ -152,7 +155,8 @@ def predict_api(request):
         return _abstain(request, 413, 'too_large', str(error))
     except Exception as error:  # noqa: BLE001 - user-supplied input
         log.warning("Unreadable upload: %s", error)
-        return _abstain(request, 400, 'unreadable', 'Could not read the uploaded image.')
+        return _abstain(request, 400, 'unreadable',
+                        'Could not read the uploaded image. Send a JPEG, PNG or WebP photo.')
 
     try:
         predictor = _get_predictor()

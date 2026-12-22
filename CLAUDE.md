@@ -21,7 +21,7 @@ LesNet (Python package **`lesnet`**, v5.3.0) is a deep-learning tool for **skin 
 | Language | Python **3.11–3.12** |
 | Web framework | **Pyramid 2.1** + `pyramid_jinja2`, served by **waitress** via `pserve` |
 | ML | **TensorFlow 2.21 / Keras 3.14**, **EfficientNetV2-S** backbone |
-| Numerics / data | **numpy 2.4**, **scipy 1.17**, **scikit-learn 1.9**, **Pillow 12**, **opencv-python-headless** (DullRazor hair removal) |
+| Numerics / data | **numpy 2.4**, **scipy 1.17**, **scikit-learn 1.9**, **Pillow 13**, **opencv-python-headless** (DullRazor hair removal) |
 | Model format | `.keras` + a JSON artifact bundle (calibration / conformal / OOD / thresholds) |
 | Data source | **ISIC Archive API v2** + optional PAD-UFES-20 |
 | Packaging | `setup.py` (setuptools), editable install, entry point `paste.app_factory → lesnet:main` |
