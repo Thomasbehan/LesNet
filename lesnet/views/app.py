@@ -55,7 +55,7 @@ def manifest_view(request):
 
     return {
         'name': 'LesNet', 'short_name': 'LesNet', 'id': '/', 'start_url': '/', 'scope': '/',
-        'description': 'Check a skin spot and track it over time. Research tool, not a diagnostic device.',
+        'description': 'Check a skin spot and track it over time. Research preview, not a diagnostic device.',
         'display': 'standalone', 'orientation': 'any',
         'background_color': '#041426', 'theme_color': '#0c3c6c',
         'icons': [icon('icon-192.png', 192, 'any'), icon('icon-512.png', 512, 'any'),
