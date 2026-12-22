@@ -68,6 +68,7 @@ commands/                      # CLI scripts (run from repo root)
   download_model.py · package_model.py           # fetch / package release assets
   build_site.py                                  # write the site as plain files for lesnet.serve or a static host
 tests/                         # pytest suite (CPU-only via conftest.py)
+android/                       # the Android app: the same screens, the model on the phone (docs/app.md)
 scripts/train_full_m4.sh       # full GPU pipeline (download -> manifest -> train -> package -> evaluate), nix-shell
 development.ini / production.ini / testing.ini   # Pyramid/waitress config (port 6543)
 Dockerfile / docker-compose.yml                  # container (production.ini); compose serves development.ini
@@ -89,6 +90,8 @@ Dockerfile / docker-compose.yml                  # container (production.ini); c
 - **One encoder, 512 MB.** `/check` and `/predict` share `lesnet.jepa.serve.shared_encoder`; a second copy would not fit.
 - **The accuracy figures in `static/app/app.js` belong to `SPOT_VERSION`.** Re-measure and update them, and `docs/app.md`, whenever it changes.
 - **A photo sent to `/check` is never stored or logged.** The app and `docs/app.md` promise this.
+- **The phone app repeats the checker.** `android/…/Checker.kt` must follow `lesnet/spot.py`; `CheckerTest` compares
+  them. The Android app must never gain the `INTERNET` permission. Its assets are built, never committed.
 - **No XLA/JIT.** `lesnet/ml/training.py` disables XLA (`jit_compile=False`, `set_jit(False)`, `TF_XLA_FLAGS`): the pip TensorFlow wheel's Triton-GEMM CPU path and GPU `libdevice` lookup are unavailable on many hosts, and the model trains fine on the standard executor. Don't re-enable it without a libdevice-complete CUDA environment.
 - **Tests run on CPU.** `conftest.py` sets `CUDA_VISIBLE_DEVICES=-1` so the suite is deterministic and GPU-independent (CI has no GPU). Real GPU training runs outside the test suite via `scripts/train_full_m4.sh` inside a CUDA nix-shell.
 - **Match the existing style:** plain framework-light Python, pure-logic modules in `lesnet/ml/`, hyperparameters as dataclass fields in `lesnet/ml/config.py` (`PipelineConfig`). Released-model URLs live in `config/model.py` (`ModelConfig.MODEL_URLS`).

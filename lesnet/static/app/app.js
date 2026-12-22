@@ -3,7 +3,14 @@
 {
 "use strict";
 const TAG = document.currentScript, HERE = new URL(".", TAG.src).href, VER = new URL(TAG.src).search, S = 512, M = 256;   // S: working size of a photo, M: size the model sees
-const CHECKER = TAG.dataset.check || location.origin;       // the server that scores a photo; it keeps nothing
+// In the installed phone app the phone scores the photo itself: the page asks it the server's two questions in a message.
+const phone = !!window.lesnetPhone; if (phone) {
+  let n = 0; const open = new Map(), text = (b) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
+  const ask = (path, more) => new Promise((ok, no) => { open.set(++n, { ok, no }); lesnetPhone.postMessage(JSON.stringify({ id: n, path, ...more })); });
+  lesnetPhone.onmessage = ({ data }) => { const d = JSON.parse(data), p = open.get(d.id); open.delete(d.id); if (p) d.status === 200 ? p.ok(d.body) : p.no(new Error("phone " + d.status)); };
+  window.askPhone = (path, rgb) => ask(path, rgb && { photo: text(rgb) }); window.lesnetSave = async (name, file) => ask("/save", { name, text: await file.text() });
+}
+const CHECKER = phone ? "phone" : TAG.dataset.check || location.origin;       // the server that scores a photo; it keeps nothing
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -11,7 +18,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const canvas = (w, h = w) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 const view = $("#view");
-{ const l = document.createElement("link"); l.rel = "stylesheet"; l.crossOrigin = ""; l.href = "https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,100..151,300..700&display=swap"; document.head.append(l); }   // added here so a slow font never holds up the page
+if (!phone) { const l = document.createElement("link"); l.rel = "stylesheet"; l.crossOrigin = ""; l.href = "https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,100..151,300..700&display=swap"; document.head.append(l); }   // added here so a slow font never holds up the page; the phone app carries its own
 
 // ------------------------------------------------------------------ engine: worker first, page thread if workers are refused
 const engine = (() => {
@@ -19,7 +26,7 @@ const engine = (() => {
   const script = (src) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = HERE + src + VER; s.onload = ok; s.onerror = no; document.head.append(s); });
   try {
     worker = new Worker(HERE + "engine.js" + VER);
-    worker.onmessage = ({ data }) => { const p = open.get(data.id); open.delete(data.id); if (p) data.e ? p.no(new Error(data.e)) : p.ok(data.r); };
+    worker.onmessage = ({ data }) => { if (data.ask) return void askPhone(data.path, data.rgb).then((r) => worker.postMessage({ ask: data.ask, r }), (e) => worker.postMessage({ ask: data.ask, e: e.message })); const p = open.get(data.id); open.delete(data.id); if (p) data.e ? p.no(new Error(data.e)) : p.ok(data.r); };
     worker.onerror = () => { worker = null; for (const [id, p] of open) { open.delete(id); direct(p.op, p.args).then(p.ok, p.no); } };
   } catch (_) { worker = null; }
   async function direct(op, args) { await (local ||= script("engine.js")); return self.LesNetEngine[op](...args); }
@@ -222,7 +229,7 @@ async function home() {
   $$("[data-s]").forEach((b) => b.onclick = async () => { const k = b.dataset.s; for (let i = 1; i <= SAMPLES[k][1]; i++) await addImage(await loadImg(`${HERE}sample-${k}-${i}.jpg${VER}`)); check.sample = true; analyse(); });
   offer(); const lens = new Lens($("#eye")); lens.idle(true); let on = true; const told = (t) => { if (on && $("#ready")) $("#ready").textContent = t; };
   const ready = () => { if (on) lens.setup(1); }; leave = () => { on = false; };
-  told("Photos are checked, never kept"); engine.ready ? ready() : engine.load().then(ready, () => {});   // wakes the checker while the visitor lines up a photo
+  told(phone ? "Photos never leave this phone" : "Photos are checked, never kept"); engine.ready ? ready() : engine.load().then(ready, () => {});   // wakes the checker while the visitor lines up a photo
   try {
     const img = await loadImg(HERE + "sample-dark-1.jpg" + VER), px = pixels(img, 0, 0, img.width, img.height, S), photo = toCanvas(px, S); if (!on) return; lens.show(photo); cap("Sample melanoma");
     await wait(calm ? 0 : 900); if (!on) return; if (lens.turn(pixels(photo, 0, 0, S, S, 128), photo)) cap("Drag to turn it");
@@ -366,7 +373,7 @@ async function analyse() {
   SIGNS.forEach(([k]) => { $("#sign-" + k).onchange = (e) => { e.target.checked ? c.signs.add(k) : c.signs.delete(k); name(); }; });
   lens.show(c.shots[0].photo); lens.trace(pixels(c.shots[0].photo, 0, 0, S, S, 128), 128); let on = true, frac = 0; const off = () => { on = false; }; leave = off;
   (async () => { while (on && !ready) { lens.progress(frac, calm ? null : (performance.now() / 1300) % 1); await wait(50); } if (on) { lens.progress(1); lens.busy(false); } })();
-  const slow = setTimeout(() => { if (on && !engine.ready) cap("Waking up, about 20 seconds"); }, 2500);
+  const slow = setTimeout(() => { if (on && !engine.ready) cap(phone ? "Getting ready" : "Waking up, about 20 seconds"); }, 2500);
   try {
     await engine.load(); clearTimeout(slow); frac = 0.3;
     for (const [i, s] of c.shots.entries()) {
@@ -376,7 +383,7 @@ async function analyse() {
     }
     c.done = await engine.call("combine", c.shots.map((s) => s.r), !!c.force); ready = true; if (!on) return;
     if (!c.done.valid) return refuse(c.done.why); cap("Done"); btn.disabled = false; name(); move(btn, [{ transform: "scale(.94)" }, { transform: "scale(1)" }]); btn.onclick = result;
-  } catch (e) { console.warn(e); ready = true; clearTimeout(slow); if (on) { screen(LENS, `<h1>${navigator.onLine === false ? "You're offline" : "The checker is busy"}</h1><p class="muted">Your photo wasn't checked. ${navigator.onLine === false ? "Try again when you have a signal." : "Try again in a minute."}</p>`, { flow: true, acts: '<button class="btn go" id="again">Try again</button><button class="btn" id="back">Start over</button>' }); new Lens($("#eye")).show(c.shots[0].photo); $("#again").onclick = analyse; $("#back").onclick = home; } }
+  } catch (e) { console.warn(e); ready = true; clearTimeout(slow); if (on) { screen(LENS, `<h1>${phone ? "That one didn't finish" : navigator.onLine === false ? "You're offline" : "The checker is busy"}</h1><p class="muted">Your photo wasn't checked. ${phone ? "Close a few other apps, then try again." : navigator.onLine === false ? "Try again when you have a signal." : "Try again in a minute."}</p>`, { flow: true, acts: '<button class="btn go" id="again">Try again</button><button class="btn" id="back">Start over</button>' }); new Lens($("#eye")).show(c.shots[0].photo); $("#again").onclick = analyse; $("#back").onclick = home; } }
 }
 function refuse(why) {
   const [t, b] = KIND[why] || KIND.object, has = check.shots.length > 0;
@@ -468,7 +475,7 @@ async function spots() {
   screen(`<div class="bodies">${figure("front", dot("front"))}${figure("back", dot("back"))}</div>`, who ? `<h1>My spots</h1>${store.ok ? "" : '<div class="flag"><strong>Not being kept</strong>This browser is blocking storage.</div>'}
     ${people.length > 1 ? `<div class="chips" role="group" aria-label="Whose spots" style="margin-top:14px">${people.map((p) => `<button class="chip" data-who="${p.id}" aria-pressed="${p === who}">${esc(p.name)}</button>`).join("")}</div>` : `<p class="muted">${esc(who.name)}</p>`}
     <div class="spots" style="margin-top:18px">${mine.map(card).join("")}</div>
-    <div class="row"><button class="btn" id="out">Back up</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device. Clear your browser and they're gone.</p>`
+    <div class="row"><button class="btn" id="out">Back up</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device. ${phone ? "Remove the app" : "Clear your browser"} and they're gone.</p>`
     : `<h1>Watch for change</h1><p class="muted">Pin a spot to the body. Check it again next month. Slide between the two.</p><div class="row"><button class="btn go" id="first">${camIcon}Check a spot</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device.</p>`, { tab: "spots" });
   $$("[data-spot]").forEach((b) => b.onclick = () => spot(b.dataset.spot)); $$("[data-who]").forEach((b) => b.onclick = () => { whose = b.dataset.who; spots(); }); if ($("#first")) $("#first").onclick = home;
   if ($("#out")) $("#out").onclick = async () => { const f = new Blob([JSON.stringify({ lesnet: 1, people, spots: all })], { type: "application/json" }), n = `lesnet-spots-${new Date().toLocaleDateString("en-CA")}.json`; try { if (window.lesnetSave) await window.lesnetSave(n, f); else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = n; a.click(); } $("#msg").textContent = "Backed up. It holds your photos, so keep it private."; } catch (_) { $("#msg").textContent = "The backup wasn't saved. You can try again."; } };
@@ -506,7 +513,7 @@ function about() {
     onSeg("kind", (k) => { const R = $("#race"), top = new Map($$(".bar", R).map((e) => [e, e.getBoundingClientRect().top])); for (const r of order(k + 2)) { const e = $$(".bar", R).find((q) => q.dataset.k === r[0]), v = r[k + 2], m = $(".num", e); m.dataset.n = v; m.textContent = v + "%"; $("b", e).style.width = v + "%"; R.append(e); } for (const [e, y] of top) { const d = y - e.getBoundingClientRect().top; if (d) move(e, [{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: 650 }); } });   // rows slide to their new places
   }, () => put(`${bar("Bare skin refused", 90)}${bar("Everyday objects refused", 95)}${bar("Photos of a screen refused", 96)}${bar("Real spots let through", 98)}<p class="fine" style="margin-top:12px">Screen photos were simulated. A good drawing on skin could still get past it.</p>`),
   () => put(`<ul class="facts"><li><strong>6</strong>conditions known. Not rashes, warts or infections.</li><li><strong>57%</strong>right name first time. 90% within the top three.</li><li><strong>73</strong>photos of darker skin to learn from. Too few to vouch for.</li><li><strong>0</strong>patients in a clinical trial. Nobody has run one.</li></ul>
-    ${fold('<span>Is Enhanced a real dermoscope image?<i class="plus"></i></span>', "<p>No. It removes glare, evens light and separates brown from red. A dermatoscope also sees slightly below the surface. The score uses your original photo.</p>")}${fold('<span>Where do my photos go?<i class="plus"></i></span>', "<p>A small square around the spot goes to LesNet's server, is scored in about a second, and is dropped. It is never saved. No name, place or camera details go with it. Spots you track stay on this device.</p>")}${fold('<span>Credits<i class="plus"></i></span>', "<p>Encoder: DINOv2 ViT-S/14 (Apache 2.0). Phone photos for training, testing and samples: PAD-UFES-20, Federal University of Espírito Santo, via the ISIC Archive (CC BY 4.0). Sample patients were kept out of training. New clinic test photos: MILK10k, MILK study team, via the ISIC Archive (CC BY-NC), used only for testing.</p>")}`)];
+    ${fold('<span>Is Enhanced a real dermoscope image?<i class="plus"></i></span>', "<p>No. It removes glare, evens light and separates brown from red. A dermatoscope also sees slightly below the surface. The score uses your original photo.</p>")}${fold('<span>Where do my photos go?<i class="plus"></i></span>', phone ? "<p>Nowhere. This phone checks them itself, and the app has no permission to use the internet. Spots you track stay here too.</p>" : "<p>A small square around the spot goes to LesNet's server, is scored in about a second, and is dropped. It is never saved. No name, place or camera details go with it. Spots you track stay on this device.</p>")}${fold('<span>Credits<i class="plus"></i></span>', "<p>Encoder: DINOv2 ViT-S/14 (Apache 2.0). Phone photos for training, testing and samples: PAD-UFES-20, Federal University of Espírito Santo, via the ISIC Archive (CC BY 4.0). Sample patients were kept out of training. New clinic test photos: MILK10k, MILK study team, via the ISIC Archive (CC BY-NC), used only for testing.</p>")}`)];
   let shown = 0; const back = () => { if (shown) stage(shown = 0); }; onSeg("tabs", (k) => { panels[k](); back(); }); panels[0](); stage(0);
 }
 
@@ -526,6 +533,7 @@ if (TAG.dataset.sw && "serviceWorker" in navigator) {
 
 // ------------------------------------------------------------------ wiring
 $$("[data-go]").forEach((b) => b.onclick = () => { target = null; ({ home, spots, about })[b.dataset.go](); }); $("#quit").onclick = () => { target = null; home(); };
+window.lesnetBack = () => { if (!$("#scan").hidden) $("#scan-x").click(); else if (document.body.dataset.flow || $("[aria-current=page]", nav)?.dataset.go !== "home") $("#quit").click(); else return false; return true; };   // the phone's back button
 $("#pick").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) addFiles(f); }; $("#shoot").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) addFiles(f); };
 addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => { e.preventDefault(); const f = [...(e.dataTransfer?.files || [])]; if (f.length) { if (check.done) fresh(); addFiles(f); } });
 home();

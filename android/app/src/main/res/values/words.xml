@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_webview">LesNet needs a newer version of Android System WebView. Please update it in the Play Store, then open LesNet again.</string>
+</resources>
