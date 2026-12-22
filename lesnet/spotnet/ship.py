@@ -16,8 +16,6 @@ from lesnet.spotnet import score
 from lesnet.spotnet.gate import pictures
 from lesnet.spotnet.train import precision
 
-NAMES = ('basal cell carcinoma', 'squamous cell carcinoma', 'melanoma', 'actinic keratosis', 'nevus',
-         'seborrheic keratosis', 'other harmless spot')                # net.LEAVES in the words the app looks up
 SCREEN = 2.57                                                         # a screen's grid, found by engine.js
 
 
@@ -49,8 +47,27 @@ def at_share(v, share, weight):
     return float(v[i][np.searchsorted(np.cumsum(weight[i]) / weight.sum(), share)])
 
 
+def soften(y, rows, weight=None):
+    """What to divide the scores by so that "80%" is right 80 times in 100. Counts spots with one named condition."""
+    named = [i for i, r in enumerate(rows) if len(r['y']) == 1]
+    t, z = np.array([rows[i]['y'][0] for i in named]), y[named]
+    w = np.ones(len(named)) if weight is None else weight[named]
+    grid = np.linspace(.5, 4, 176)
+    miss = [np.average(pile(z / g) - z[np.arange(len(t)), t] / g, weights=w) for g in grid]
+    return float(grid[np.argmin(miss)])
+
+
+def each_source_equal(rows):
+    _, where, count = np.unique([f"{r['by']}|{r['wide']}" for r in rows], return_inverse=True, return_counts=True)
+    return 1 / count[where]
+
+
 def phone_cuts(y, rows, alone=(.55, .625), rush=.95):
-    """Leave a set share of harmless spots alone, weighing every kind of source the same."""
+    """Leave a set share of harmless spots alone, on average over the sources that sent any.
+
+    Beware: one of those sources sent over a thousand very easy photos, which flatters the average. At every other
+    hospital, and in the final test, these cut-offs leave about 30% alone, not 55%. See docs/own-model.md.
+    """
     harmless, key = score.labels(rows) == 0, np.array([f"{r['by']}|{r['set']}" for r in rows])
     weight = np.zeros(len(rows))
     for k in np.unique(key[harmless]):
@@ -66,11 +83,7 @@ def dermoscope_cuts(y, rows, catch=.94, rush=(.95, .97)):
     label, melanoma = score.labels(rows), np.array([r['y'] == [2] for r in rows])
     out = {k: {'check': float(np.quantile(v[sick], 1 - catch)), 'soon': float(np.quantile(v[label == 0], r))}
            for k, v, sick, r in zip(('gen', 'mel'), odds(y), (label == 1, melanoma), rush)}
-    named = [i for i, r in enumerate(rows) if len(r['y']) == 1]
-    t, z = np.array([rows[i]['y'][0] for i in named]), y[named]
-    grid = np.linspace(.5, 3, 126)
-    miss = [(pile(z / g) - z[np.arange(len(t)), t] / g).mean() for g in grid]
-    return {**out, 'temperature': float(grid[np.argmin(miss)])}
+    return {**out, 'temperature': soften(y, rows)}
 
 
 class Lines:
@@ -185,13 +198,18 @@ def some(rows, most, rng):
     return list(one.values())[:most]
 
 
-def ship(model, photos, kept_aside, objects, folder, size=256):
-    """`kept_aside`: {photo id: scores} from networks that never saw that person. `objects`: everyday photos' files."""
+def ship(model, photos, kept_aside, unseen, objects, folder, size=256):
+    """`kept_aside`: {photo id: scores} from networks that never saw that person, and `unseen` from a network that never
+    saw that hospital either, which is every user's case. `objects`: files of everyday photos.
+    """
     os.makedirs(folder, exist_ok=True)
     clinic = [r for r in photos.pick('clinic2', 'val', kind='clinic') if r['id'] in kept_aside]
     derm = [r for r in photos.pick('val', kind='derm') if r['id'] in kept_aside]
     y, yd = (np.stack([kept_aside[r['id']] for r in rows]).astype('f8') for rows in (clinic, derm))
     cuts, derm_cuts = phone_cuts(y, clinic), dermoscope_cuts(yd, derm)
+    new = [r for r in photos.pick('clinic2') if r['id'] in unseen]
+    softer = soften(np.stack([unseen[r['id']] for r in new]).astype('f8'), new, each_source_equal(new))
+    print(f'percentages softened by {softer:.2f}')
     tell('phone photos', y, clinic, cuts)
     tell('dermoscope photos', yd, derm, derm_cuts)
 
@@ -209,7 +227,8 @@ def ship(model, photos, kept_aside, objects, folder, size=256):
                     np.array([*(r['by'] for r in shown), *home]),
                     np.array([*(r['kind'] == 'clinic' for r in shown), *[False] * len(label)]))
     heads = {'version': os.path.basename(os.path.normpath(folder)), **cuts, 'derm': derm_cuts,
-             'dx': {'classes': list(NAMES)}, 'gate': gate, **same_spot(own, known), 'screen': SCREEN}
+             'dx': {'classes': list(score.NAMES), 'temperature': softer}, 'gate': gate, **same_spot(own, known),
+             'screen': SCREEN}
     with open(os.path.join(folder, 'heads.json'), 'w', encoding='utf-8') as handle:
         json.dump(heads, handle)
     apart = export(model, size, folder)

@@ -86,8 +86,13 @@ def test_a_photo_that_is_no_spot_says_what_it_looks_like(make):
 
 def test_the_cut_offs_come_with_the_model_and_nothing_else_does(make):
     assert make().rules == {
-        'gen': {'check': 0.5, 'soon': 3}, 'mel': {'check': 0.4, 'soon': 2}, 'dx': {'classes': NAMES},
-        'version': 'spot-0', 'same': 0.8, 'screen': 1.5}
+        'gen': {'check': 0.5, 'soon': 3}, 'mel': {'check': 0.4, 'soon': 2},
+        'dx': {'classes': NAMES[:6], 'more': NAMES[6:]}, 'version': 'spot-0', 'same': 0.8, 'screen': 1.5}
+
+
+def test_a_page_from_the_last_release_is_only_told_of_conditions_it_can_describe(make):
+    dx = make().rules['dx']
+    assert len(dx['classes']) == 6 and dx['classes'] + dx['more'] == NAMES
 
 
 @pytest.mark.parametrize('check, soon, triage', [(0.5, 3, 'refer'), (0.5, 1, 'urgent'), (8, 9, 'reassure')])

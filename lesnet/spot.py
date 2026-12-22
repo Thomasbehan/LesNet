@@ -10,6 +10,7 @@ import time
 SIDE = 256                                     # the app sends SIDE x SIDE pixels, three bytes each, and nothing else
 PHOTO_BYTES = SIDE * SIDE * 3
 CANCERS, MELANOMA = 4, 2                       # conditions 0-3 are cancers or can become one; 2 is melanoma
+KNOWN = 6                                      # conditions that pages from version 5.2 can describe
 WAITING_ROOM = 8                               # more than this and a caller is told to come back, not left hanging
 
 
@@ -38,7 +39,11 @@ class Checker:
         self.gate = np.asarray(heads['gate']['w'], 'f8'), np.asarray(heads['gate']['b'], 'f8')
         self.centre = np.asarray(heads['mu'], 'f8')
         # The cut-offs belong to this model, so they go to the app from here and can never be out of step with it.
-        self.rules = {k: heads[k] for k in ('version', 'gen', 'mel', 'dx', 'same', 'screen')}
+        self.rules = {k: heads[k] for k in ('version', 'gen', 'mel', 'same', 'screen')}
+        # A returning visitor's first visit after a release runs the page from the release before (static/app/sw.js),
+        # and that one cannot describe a condition added since. It only reads `classes`, so newer ones go in `more`.
+        names = heads['dx']['classes']
+        self.rules['dx'] = {**heads['dx'], 'classes': names[:KNOWN], 'more': names[KNOWN:]}
         self.np = np
 
     def look(self, pixels):

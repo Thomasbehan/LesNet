@@ -6,7 +6,7 @@
 
 ## What this is
 
-LesNet (Python package **`lesnet`**, v5.2.0) is a deep-learning tool for **skin lesion triage** from dermoscopic images. One repo, three concerns:
+LesNet (Python package **`lesnet`**, v5.3.0) is a deep-learning tool for **skin lesion triage** from dermoscopic images. One repo, three concerns:
 
 1. **Data pipeline** — download the ISIC archive and build a leakage-free, patient/lesion-grouped manifest CSV.
 2. **Training** — a multi-task EfficientNetV2-S model (image + patient metadata) producing a 3-way **triage** head (benign / suspicious / malignant) plus an auxiliary fine-grained diagnosis head; temperature-calibrated, OOD-gated, conformal-wrapped, sensitivity-first operating point.
@@ -43,7 +43,8 @@ lesnet/                        # the package
     taxonomy.py · canonical.py # diagnosis -> triage bucket; curated diagnosis-name canonicalisation
     quality.py · sort.py · balance.py    # quality + pHash dedup; bucket/diagnosis folders; fair 1:1 balance
     records.py · splits.py · manifest.py # LesionRecord + manifest IO; grouped leakage-free splits
-  ml/                          # the triage MODEL system (training-coupled, imports TF)
+  spotnet/                     # LesNet's own network, which the app runs: photos, training, scoring, packing (torch)
+  ml/                          # the older triage MODEL system (training-coupled, imports TF)
     config.py                  # PipelineConfig — all training/inference hyperparameters
     data_loader.py             # tf.data pipeline from a manifest
     preprocessing.py           # DullRazor hair removal + Shades-of-Gray colour constancy + resize/scale
@@ -66,6 +67,7 @@ commands/                      # CLI scripts (run from repo root)
   run_evaluate.py                                # evaluation report + model card
   run_triage_inference.py · run_validation_check.py   # inference (single image / validation set)
   download_model.py · package_model.py           # fetch / package release assets
+  build_spot_network.py                          # fetch photos, train and pack LesNet's own network
   build_site.py                                  # write the site as plain files for lesnet.serve or a static host
 tests/                         # pytest suite (CPU-only via conftest.py)
 android/                       # the Android app: the same screens, the model on the phone (docs/app.md)
@@ -85,10 +87,13 @@ Dockerfile / docker-compose.yml                  # container (production.ini); c
 
 ## Conventions & gotchas
 
-- **The web app loads the model lazily**, on first `/predict` or `/labels` (`views/api.py:_get_predictor`). It boots without a model and self-heals by fetching the released **M-4s** model into `LESNET_TRIAGE_ARTIFACTS` (default `models/triage`) if absent; if the model is unavailable, `/predict` returns a graceful `503` abstain, not a crash.
+- **The web app loads the model lazily**, on first `/predict` or `/labels` (`views/api.py:_get_predictor`). It boots without a model and self-heals by fetching the released network into `LESNET_SPOT_HOME` (default `models/spot`) if absent; if the model is unavailable, `/predict` returns a graceful `503` abstain, not a crash.
 - **Start-up time matters.** The demo wakes from sleep on a tenth of a processor. `lesnet/serve.py` must not import Pyramid, numpy or any AI library at the top; `tests/test_site.py` checks this. `production.ini` and the Dockerfile serve `www/`, built by `commands/build_site.py`.
-- **One encoder, 512 MB.** `/check` and `/predict` share `lesnet.jepa.serve.shared_encoder`; a second copy would not fit.
-- **The accuracy figures in `static/app/app.js` belong to `SPOT_VERSION`.** Re-measure and update them, and `docs/app.md`, whenever it changes.
+- **One network, 512 MB.** `/check` and `/predict` share the one in `lesnet/spot.py` (`desk`). Don't load a second.
+- **Test on hospitals it never saw.** A network can score well by recognising the hospital. Use `lesnet/spotnet/score.py`,
+  and never train or tune on MILK10k or any CC BY-NC photo. See `docs/own-model.md`.
+- **The accuracy figures in `static/app/app.js` belong to `SPOT_VERSION`.** Re-measure and update them, `docs/app.md` and
+  `docs/own-model.md` whenever it changes.
 - **A photo sent to `/check` is never stored or logged.** The app and `docs/app.md` promise this.
 - **The phone app repeats the checker.** `android/…/Checker.kt` must follow `lesnet/spot.py`; `CheckerTest` compares
   them. The Android app must never gain the `INTERNET` permission. Its assets are built, never committed.

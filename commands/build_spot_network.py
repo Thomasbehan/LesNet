@@ -4,7 +4,7 @@
     python -m commands.build_spot_network train NAME                  # scored on hospitals it never saw
     python -m commands.build_spot_network train fold0 --fold 0/3      # and 1/3, 2/3: each keeps a third of people out
     python -m commands.build_spot_network train final --final         # learns from everyone
-    python -m commands.build_spot_network ship final fold0 fold1 fold2 --objects DIR --out models/spot/spot-N
+    python -m commands.build_spot_network ship final fold0 fold1 fold2 --new NAME --objects DIR --out DIR
 
 Needs an NVIDIA card with 8 GB and `pip install -e ".[spot]"`. One run of 1,800 steps takes about ten minutes.
 """
@@ -28,6 +28,7 @@ def main(argv=None):
     ship = jobs.add_parser('ship')
     ship.add_argument('name')
     ship.add_argument('folds', nargs='+', help='runs that kept people aside; the cut-offs come from those people')
+    ship.add_argument('--new', required=True, help='a run without --fold or --final: it never saw some hospitals')
     ship.add_argument('--objects', required=True, help='folder of everyday photos (Caltech 101, CC BY 4.0)')
     ship.add_argument('--out', required=True, help='models/spot/VERSION')
     args = parser.parse_args(argv)
@@ -46,12 +47,12 @@ def main(argv=None):
 
     from lesnet.spotnet.ship import files
     from lesnet.spotnet.ship import ship as pack
-    aside = {}
-    for fold in args.folds:
-        kept = np.load(os.path.join(args.runs, f'{fold}-aside.npz'))
-        aside.update(zip(kept['id'].tolist(), kept['y']))
+
+    def kept(*runs):
+        files = [np.load(os.path.join(args.runs, f'{name}-aside.npz')) for name in runs]
+        return {i: y for f in files for i, y in zip(f['id'].tolist(), f['y'])}
     model, saved = load(os.path.join(args.runs, args.name + '.pt'))
-    pack(model, photos, aside, files(args.objects), args.out, saved['size'])
+    pack(model, photos, kept(*args.folds), kept(args.new), files(args.objects), args.out, saved['size'])
     return 0
 
 

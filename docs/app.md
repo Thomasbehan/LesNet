@@ -10,8 +10,8 @@ picture layer and keeps the tracker. The server does one thing: it scores a smal
 1. **Scan.** The camera view checks light, focus and steadiness, finds the spot, and says what to change. When all
    is well it takes six frames by itself. Photos from the gallery work too.
 2. **Refuse.** Bare skin, everyday objects and photos of a screen are turned away with a reason.
-3. **Check.** The server scores the photo with two detectors, one for any skin cancer or pre-cancer and one for melanoma alone. If
-   either passes its cut-off, the advice is to see a doctor. Six conditions are ranked by likeness.
+3. **Check.** The server scores the photo twice over, once for any skin cancer or pre-cancer and once for melanoma
+   alone. If either passes its cut-off, the advice is to see a doctor. Six conditions are ranked by likeness.
 4. **Look closer.** "Enhanced" merges the frames to remove glare, evens the light and lifts detail. The 3D,
    pigment, blood and focus layers come from the same pixels. Nothing is generated, and the score always uses the
    original photo.
@@ -36,35 +36,42 @@ photo going anywhere else. As with any website, the host sees the visitor's netw
 
 ## How good it is
 
-Heads and cut-offs were fitted on phone photos (PAD-UFES-20) and dermoscopy. The two test sets:
+The app runs LesNet's own network. How it was built, tested and compared is in [own-model.md](own-model.md).
 
 | Photos | Cancers flagged | Melanomas flagged | Harmless spots left alone |
 |---|---|---|---|
-| Phone photos like the training set, unseen patients (2,298) | 96% | 87% | 42% |
-| Clinic close-ups from another team, MILK10k (1,405) | 89% | **58%** (77 melanomas) | 44% |
+| Clinic close-ups from a team it never learned from, MILK10k (3,835) | 98% | **88%** (373 melanomas) | 30% |
+| People it had never seen, from hospitals it learned from (1,998) | 98% | 98% (129 melanomas) | 33% |
 
-The second row is the one to believe for a new user, and missing 4 melanomas in 10 is why the calm result says it
-is not an all-clear. The named condition is right 57% of the time, and is in the top three 90% of the time.
+The first row is the one to believe for a new user. Missing 1 melanoma in 8 is why the calm result says it is not an
+all-clear, and flagging 7 harmless spots in 10 is why the warning says many harmless spots get it too. The named condition
+is right 54% of the time, and is in the top three 91% of the time.
+
+Version 5.2, on the same 3,835 photos, flagged 85% of cancers and 48% of melanomas and left 58% of harmless spots alone. The
+new network raises more alarms, but that isn't where most of the gain comes from: with both set to leave 58% alone, it
+flags 64% of the melanomas.
 
 ### Against other encoders
 
-Each encoder was frozen and given the same linear heads, the same training photos and the same test photos.
-Figures are for the outside set, except the last two columns.
+These were measured earlier, on small preview copies of 1,405 other MILK10k photos. Every encoder but the first was left as
+released and given the same linear heads.
 
-| Encoder | Params (M) | AUC, cancer | AUC, melanoma | Cancers flagged | Melanomas flagged | Harmless left alone | AUC, phone | AUC, dermoscopy |
-|---|---|---|---|---|---|---|---|---|
-| PE-Core Small | 23.6 | **.805** | **.785** | .966 | .831 | .258 | .965 | .975 |
-| SigLIP 2 Base | 92.9 | .803 | .743 | .984 | .909 | .124 | .971 | .977 |
-| PE-Core Tiny | 6.0 | .799 | .739 | .972 | .909 | .197 | .957 | .972 |
-| EfficientNetV2-S | 20.2 | .788 | .714 | .961 | .818 | .268 | .947 | .971 |
-| **DINOv2 Small (LesNet)** | 21.6 | .758 | .627 | .906 | .675 | .353 | .875 | .947 |
-| ResNet-50 | 23.5 | .756 | .686 | .929 | .753 | .405 | .904 | .962 |
+| Encoder | Params (M) | AUC, cancer | AUC, melanoma | Cancers flagged | Melanomas flagged | Harmless left alone |
+|---|---|---|---|---|---|---|
+| **LesNet 5.3, trained end to end** | 22.3 | **.825** | .756 | .959 | .831 | .252 |
+| PE-Core Small | 23.6 | .805 | **.785** | .966 | .831 | .258 |
+| SigLIP 2 Base | 92.9 | .803 | .743 | .984 | .909 | .124 |
+| PE-Core Tiny | 6.0 | .799 | .739 | .972 | .909 | .197 |
+| EfficientNetV2-S | 20.2 | .788 | .714 | .961 | .818 | .268 |
+| DINOv2 Small (LesNet 5.2) | 21.6 | .758 | .627 | .906 | .675 | .353 |
+| ResNet-50 | 23.5 | .756 | .686 | .929 | .753 | .405 |
 
-LesNet's row is refitted for a like-for-like comparison, so it differs a little from the shipped heads. With 77
-melanomas, gaps under about ten points could be chance. PE-Core Small is the likely next encoder: it is about the
-same size and its weights are Apache-2.0. MILK10k is CC BY-NC and was used only for testing.
+With 77 melanomas, gaps under about ten points could be chance, so this table can't separate LesNet 5.3 from the encoder
+it started from. The larger test can: there it is ahead by 2.5 points on cancer and 5.3 on melanoma. MILK10k is CC BY-NC
+and was used only for testing.
 
-The gate, on held-out images: bare skin refused 90%, objects 95%, screens 96% (simulated), real spots accepted 98%.
+The gate, on hospitals it had not seen: bare skin refused 98%, objects 99%, screens 77% (simulated), real spots accepted 97%
+at the worst hospital and 99.9% in the final test.
 
 ## Speed and memory
 
@@ -77,8 +84,8 @@ The demo runs on Render's free plan: a tenth of a processor, 512 MB, and it slee
 - A returning visitor gets the page from their own device at once, even while the server is asleep.
 - A first visit downloads about 0.4 MB. Scoring takes a fifth of a second on a desktop processor and a little over a
   second on the free plan. One photo is scored at a time, eight may wait, and the app quietly asks again after that.
-- Measured on a PC, the server peaked at 333 MB with the checker and a 12-megapixel `/predict` in the same process, which share one copy
-  of the encoder. In desktop Chrome the page peaked at 259 MB during a scan, a check and the result.
+- Measured on a PC, the server peaked at 207 MB scoring photos for the app, and 279 MB with a 12-megapixel `/predict` in
+  the same process. Both use one copy of the network. In desktop Chrome the page peaked at 259 MB during a scan, a check and the result.
 
 ## The Android app
 
@@ -87,15 +94,16 @@ photo. The app has no permission to use the internet, so Android itself stops a 
 with no signal. It asks for the camera and nothing else, and its data is left out of cloud backups.
 
 - **Same answers.** The app runs the same model through ONNX Runtime. A unit test compares it with the website on the
-  eight sample photos: the scores agree to within 0.015.
+  eight sample photos: the scores agree to within 0.001.
 - **The AI chip (NPU).** The app starts on the processor. Once, while the phone is idle, it tries the AI chip through
   Android's neural networks interface, and keeps it only if the answers match and it is at least a fifth faster. If a
   faulty driver crashes the app during that trial, the next start stays on the processor for good. The chip gets its
-  own copy of the model's steps (`lesnet/models/npu.py`): that interface lacks three of them, which would otherwise cut
-  the model into 49 pieces. **This has only run in an emulator, which has no such chip,** so its speed on a real phone is
+  own copy of the model's steps (`lesnet/models/npu.py`): that interface lacks some of them, which would otherwise cut
+  the model into 41 pieces. **This has only run in an emulator, which has no such chip,** so its speed on a real phone is
   unknown.
-- **Memory.** In the emulator the app peaked at 342 MB, during that one trial.
-- **Size.** About 83 MB to install, of which 43 MB is the model. It unpacks the model once, which takes another 87 MB.
+- **Memory.** In the emulator the app peaked at 342 MB, during that one trial. That was with version 5.2's model. The
+  new one has passed the unit tests but hasn't been run in the emulator yet.
+- **Size.** About 87 MB to install, of which 47 MB is the model. It unpacks the model once, which takes another 87 MB.
 
 ```bash
 python -m commands.build_phone_app              # puts the screens and the released model into the project
@@ -116,11 +124,12 @@ The app is built by hand for now and isn't in a store. An iPhone version needs a
 | `lesnet/views/app.py` | the page, the manifest and the checker in the web framework (`development.ini`) |
 | `lesnet/site.py` | writes the site as plain files, with its security headers and cache rules |
 | `lesnet/serve.py` | the quick server for those files (`production.ini`, the Dockerfile) |
+| `lesnet/spotnet/` | builds the network: photos, training, tests, cut-offs and the gate ([own-model.md](own-model.md)) |
 | `lesnet/models/bundle.py` | fetches a released model bundle on first use |
 | `commands/build_phone_app.py` | fills the Android project with the screens, the model and the test answers |
-| `lesnet/models/npu.py` | rewrites the encoder in steps that a phone's AI chip knows |
+| `lesnet/models/npu.py` | rewrites the network in steps that a phone's AI chip knows |
 | `android/…/Checker.kt` | the checker again, for the phone; it must follow `lesnet/spot.py` step for step |
-| `android/…/Brain.kt` | runs the encoder, and decides between the processor and the AI chip |
+| `android/…/Brain.kt` | runs the network, and decides between the processor and the AI chip |
 | `android/…/MainActivity.kt` | shows the screens and answers their questions; camera, photo picker, backups |
 
 ### Running it
@@ -137,10 +146,9 @@ sending photos to the server above. Nothing uses it until a Blueprint is created
 
 ### Releasing a new model
 
-1. Fit `heads.json` for the encoder: scoring lines, cut-offs, the photo gate and the "same spot" threshold.
+1. Build it with `commands/build_spot_network.py`. That writes the network and `heads.json`: the cut-offs, the photo gate
+   and the "same spot" threshold.
 2. Pack it as `lesnet-spot-N.tar.gz`, holding one folder `spot-N`, and attach it to a release.
 3. Change `SPOT_VERSION` and `SPOT_URL` in `lesnet/config/model.py`. The app receives the cut-offs from the server, so
    the two can never disagree.
-4. Measure it again, then update the figures in `app.js` and here.
-
-The script that fitted the current `heads.json` was exploratory and is not in the repository yet.
+4. Measure it again, then update the figures in `app.js`, `own-model.md` and here.

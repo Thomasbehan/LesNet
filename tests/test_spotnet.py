@@ -1,5 +1,6 @@
 """LesNet's own network: how photos are split and scored, and what is packed for the app."""
 import collections
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -43,6 +44,11 @@ def test_no_person_is_in_two_sets_and_restricted_photos_are_only_tested_on():
     assert not any(r['set'] == 'test' for r in out if r['free'])
     assert {r['by'] for r in out if not r['free']} == {'Test hospital'}      # the rest have open photos too
     assert {r['by'] for r in out if r['set'] in ('train', 'val') and r['kind'] == 'clinic'} == {places[0]}
+
+
+def test_the_page_can_describe_every_condition():
+    page = (Path(__file__).parents[1] / 'lesnet/static/app/app.js').read_text(encoding='utf-8')
+    assert all(f'"{name}": [' in page for name in score.NAMES)
 
 
 def test_auc_counts_ties_as_half():

@@ -6,6 +6,10 @@ with harmless spots FROM THE SAME hospital in the SAME kind of photo.
 """
 import numpy as np
 
+# net.LEAVES, in the words the app looks up. Add new ones at the end: see KNOWN in lesnet/spot.py.
+NAMES = ('basal cell carcinoma', 'squamous cell carcinoma', 'melanoma', 'actinic keratosis', 'nevus',
+         'seborrheic keratosis', 'other harmless spot')
+
 
 def auc(a, b):
     """How often a value from `a` is above one from `b`; ties count half."""
@@ -36,7 +40,7 @@ def fair(value, positive, harmless, places):
     found = [(auc(value[g & positive], value[g & harmless]), min((g & positive).sum(), (g & harmless).sum()))
              for g in places.values()]
     found = [f for f in found if f[1]]
-    return sum(a * n for a, n in found) / sum(n for _, n in found) if found else float('nan')
+    return float(sum(a * n for a, n in found) / sum(n for _, n in found)) if found else float('nan')
 
 
 def report(p, rows):

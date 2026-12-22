@@ -54,7 +54,7 @@ To quickly set up LesNet for development, follow these steps
    ```bash
    pserve development.ini --reload
    ```
-   Then open http://localhost:6543. The models are fetched on first use.
+   Then open http://localhost:6543. The model is fetched on first use.
 
 To run it the way the live demo does, which starts much faster:
 ```bash
@@ -98,7 +98,7 @@ an auxiliary fine-grained lesion classifier — not a plain top-N classifier. Se
 
 | Model | Tier | Trained on | Input | Notes |
 |-------|------|-----------|-------|-------|
-| **M-4s** | Released ✅ | 40k-image ISIC sample | 224px | Released EfficientNetV2-S triage model. The live demo uses the smaller [JEPA family](#jepa-world-model). |
+| **M-4s** | Released ✅ | 40k-image ISIC sample | 224px | Released EfficientNetV2-S triage model. The live demo uses [LesNet's own network](docs/own-model.md). |
 | **M-4** | Planned 🏆 | Full ISIC archive (531,667 images) | — | Full-data model — training scheduled, not yet released. |
 | M-0003 / M-0015 / M-0015s / M-0031 | Legacy 💾 | — | — | Deprecated single-label classifiers. |
 
@@ -109,7 +109,7 @@ python commands/download_model.py -m M-4s
 
 ## Data
 Images are sourced from the [ISIC Archive](https://www.isic-archive.com) via the resumable
-`commands/download_isic_full.py` downloader. The full archive (**531,667 labelled images across
+`commands/download_isic_archive.py` downloader. The full archive (**531,667 labelled images across
 44 diagnoses**, real prevalence ~94% benign / ~5% malignant) is split 416k train / 56k val /
 59k test with patient/lesion-grouped, leakage-free splits. The released **M-4s** model is
 trained on a 40k sample of it; the full-data **M-4** is planned next.
@@ -164,9 +164,10 @@ browser.
 There is also an [Android app](docs/app.md#the-android-app) with the same screens. It scores the photo on the phone and
 has no permission to use the internet. It is new, has only been tried in an emulator, and you build it yourself for now.
 
-On clinic photos from a team it never learned from it flagged 89% of skin cancers but only **58% of melanomas**, so a
-calm result is not an all-clear. [`docs/app.md`](docs/app.md) has the full figures, how it compares with five other
-encoders, exactly what is sent, and how it is built.
+It runs [LesNet's own network](docs/own-model.md), trained on 62,560 openly licensed photos. On 3,835 clinic photos from a
+team it never learned from it flagged 98% of skin cancers and **88% of melanomas**, so a calm result is not an all-clear. It
+is cautious: it also flags 7 in 10 harmless spots. [`docs/app.md`](docs/app.md) has the full figures, exactly what is sent,
+and how it is built.
 
 ## JEPA World Model
 
@@ -183,7 +184,8 @@ Held-out test split, measured **through the served ONNX artifact** — not an in
 | Medium | DINOv2 ViT-B/14 | 85.5M | 0.929 | 0.910 | 0.963 | 0.173 | 0.853 | 1.00 | 435 MB | ✅ |
 | Large | DINOv2 ViT-L/14 | 303M | 0.908 | 0.864 | 0.951 | 0.166 | 0.826 | 1.00 | 1.3 GB | ❌ research only |
 
-**Small powers the `/predict` API and, with heads refitted for phone photos, the app** (v5.1: measured on the full 5,913-image test split; Medium/Large rows are
+**Small powered the `/predict` API and the app until 5.2**; since 5.3 both use [LesNet's own network](docs/own-model.md),
+and setting `LESNET_JEPA_VARIANT` brings this one back for `/predict` (v5.1: measured on the full 5,913-image test split; Medium/Large rows are
 the v5.0.0 n=400 figures). It beats Large on every clinical metric at 1/14 the size — quality scales
 *inversely* with capacity here because the heads are linear probes on frozen features — and peaks at
 ~200 MB on a 12 MP phone photo, where Medium sat too close to the demo's 512 MB limit. See
