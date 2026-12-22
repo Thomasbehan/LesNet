@@ -161,8 +161,9 @@ Scan a spot with a phone or computer, get advice on how soon to have it seen, lo
 A small square around the spot is scored by the server and dropped; it is never saved. Tracked spots stay in your own
 browser.
 
-There is also an [Android app](docs/app.md#the-android-app) with the same screens. It scores the photo on the phone and
-has no permission to use the internet. It is new, has only been tried in an emulator, and you build it yourself for now.
+There is also an [Android app](docs/app.md#the-android-app) with the same screens. It scores the photo on the phone, works
+with no connection, and has no permission to use the internet. Download the APK from the
+[releases page](https://github.com/Thomasbehan/LesNet/releases). It is a test build: it has never run on a real phone.
 
 It runs [LesNet's own network](docs/own-model.md), trained on 62,560 openly licensed photos. On 3,835 clinic photos from a
 team it never learned from it flagged 98% of skin cancers and **88% of melanomas**, so a calm result is not an all-clear. It
