@@ -52,7 +52,7 @@ jepa_require = [
 
 setup(
     name='lesnet',
-    version='5.0.0',
+    version='5.1.0',
     description='LesNet',
     long_description=README + '\n\n' + CHANGES,
     classifiers=[
