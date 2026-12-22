@@ -12,8 +12,10 @@ The starting point is not ours: PE-Core Small, an open image encoder (Apache 2.0
 on phone photos from an unseen team ([figures](app.md#against-other-encoders)), so we began from it. The readout on top
 is ours, and the encoder was then retrained with it.
 
-- **Own skin.** The network finds plain skin in the photo and judges the spot by its difference from it. Every
-  person's skin and every camera has its own colour, and this takes some of that away.
+- **A comparison inside the photo.** Each patch is judged by how it looks and by how it differs from a second summary
+  of the photo. We built that summary to settle on plain skin, to take away each person's and camera's own colour. It
+  doesn't: checked in December 2026 on 200 ordinary photos with one clear spot, it leans towards the spot itself in
+  99%. Earlier versions of this page said the network finds plain skin, which was wrong. The scores here don't change.
 - **The map is the reason.** The answer is a weighted sum of what each of 256 patches says. The Focus layer in the app
   is that sum taken apart, not a picture drawn afterwards to look convincing.
 - **One tree.** Seven conditions share one answer, and "cancer" is always the sum of the cancers. The earlier version
@@ -44,7 +46,7 @@ and 131 harmless spots. The figure is how often a cancer is ranked above a harml
 | PE-Core Small left as it was, our readout | 79.2% | 74.7% |
 | Retrained, ordinary readout (two runs) | 86.0, 87.2% | 77.8, 78.0% |
 | **Retrained, our readout (four runs)** | 87.4–88.7% | 79.3–83.3% |
-| … without "own skin" | 87.9% | 81.7% |
+| … without the comparison inside the photo | 87.9% | 81.7% |
 | … without early layers | 86.1% | 78.2% |
 | … without trading light between kinds of photo | 87.9% | 78.2% |
 
