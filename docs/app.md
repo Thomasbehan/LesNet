@@ -80,6 +80,31 @@ The demo runs on Render's free plan: a tenth of a processor, 512 MB, and it slee
 - Measured on a PC, the server peaked at 333 MB with the checker and a 12-megapixel `/predict` in the same process, which share one copy
   of the encoder. In desktop Chrome the page peaked at 259 MB during a scan, a check and the result.
 
+## The Android app
+
+`android/` holds an app for Android 8 and later. It has the same screens as the website, but the phone scores the
+photo. The app has no permission to use the internet, so Android itself stops a photo leaving the phone, and it works
+with no signal. It asks for the camera and nothing else, and its data is left out of cloud backups.
+
+- **Same answers.** The app runs the same model through ONNX Runtime. A unit test compares it with the website on the
+  eight sample photos: the scores agree to within 0.015.
+- **The AI chip (NPU).** The app starts on the processor. Once, while the phone is idle, it tries the AI chip through
+  Android's neural networks interface, and keeps it only if the answers match and it is at least a fifth faster. If a
+  faulty driver crashes the app during that trial, the next start stays on the processor for good. The chip gets its
+  own copy of the model's steps (`lesnet/models/npu.py`): that interface lacks three of them, which would otherwise cut
+  the model into 49 pieces. **This has only run in an emulator, which has no such chip,** so its speed on a real phone is
+  unknown.
+- **Memory.** In the emulator the app peaked at 342 MB, during that one trial.
+- **Size.** About 83 MB to install, of which 43 MB is the model. It unpacks the model once, which takes another 87 MB.
+
+```bash
+python -m commands.build_phone_app              # puts the screens and the released model into the project
+cd android
+./gradlew testDebugUnitTest assembleDebug       # needs JDK 17 and the Android SDK, version 35
+```
+
+The app is built by hand for now and isn't in a store. An iPhone version needs a Mac and an Apple developer account.
+
 ## Files
 
 | Where | What |
@@ -92,6 +117,11 @@ The demo runs on Render's free plan: a tenth of a processor, 512 MB, and it slee
 | `lesnet/site.py` | writes the site as plain files, with its security headers and cache rules |
 | `lesnet/serve.py` | the quick server for those files (`production.ini`, the Dockerfile) |
 | `lesnet/models/bundle.py` | fetches a released model bundle on first use |
+| `commands/build_phone_app.py` | fills the Android project with the screens, the model and the test answers |
+| `lesnet/models/npu.py` | rewrites the encoder in steps that a phone's AI chip knows |
+| `android/…/Checker.kt` | the checker again, for the phone; it must follow `lesnet/spot.py` step for step |
+| `android/…/Brain.kt` | runs the encoder, and decides between the processor and the AI chip |
+| `android/…/MainActivity.kt` | shows the screens and answers their questions; camera, photo picker, backups |
 
 ### Running it
 

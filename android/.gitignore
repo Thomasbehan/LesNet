@@ -1,0 +1,11 @@
+.gradle/
+build/
+!/app/src/test/
+local.properties
+# written by `python -m commands.build_phone_app`
+/app/src/main/assets/
+/app/src/test/resources/
+*.apk
+*.aab
+*.jks
+*.keystore

@@ -11,7 +11,10 @@
 
   // ---------------------------------------------------------------- the checker
   // It sleeps when nobody uses it and takes one photo at a time, so a refusal means "ask again", never an error.
-  async function ask(path, body) {
+  // In the installed phone app the checker is the phone itself, reached through the page and never the internet.
+  async function ask(path, rgb) {
+    if (far === "phone") return g.askPhone(path, rgb);
+    const body = rgb && new Blob([rgb]);
     for (let k = 0; ; k++) {
       const stop = new AbortController(), t = setTimeout(() => stop.abort(), 60000); let r = null;
       try { r = await fetch(far + path, { method: body ? "POST" : "GET", body, signal: stop.signal, cache: "no-store" }); if (r.ok) return await r.json(); }
@@ -27,7 +30,7 @@
   }
   async function score(px, side) {
     const rgb = new Uint8Array(side * side * 3); for (let i = 0; i < side * side; i++) for (let c = 0; c < 3; c++) rgb[i * 3 + c] = px[i * 4 + c];
-    return ask("/check", new Blob([rgb]));                             // bare pixels: no name, place, time or camera details
+    return ask("/check", rgb);                                         // bare pixels: no name, place, time or camera details
   }
 
   // fine: 512 px crop; fineSide: its true resolution before resizing
@@ -149,7 +152,10 @@
 
   // ---------------------------------------------------------------- worker wiring
   if (typeof WorkerGlobalScope !== "undefined" && g instanceof WorkerGlobalScope) {
-    g.onmessage = async ({ data: { id, op, args } }) => {
+    const open = new Map(); let n = 0;                                  // a worker can't reach the phone, so the page asks for it
+    g.askPhone = (path, rgb) => new Promise((ok, no) => { open.set(++n, { ok, no }); g.postMessage({ ask: n, path, rgb }); });
+    g.onmessage = async ({ data: { id, op, args, ask, r, e } }) => {
+      if (ask) { const p = open.get(ask); open.delete(ask); return e ? p.no(new Error(e)) : p.ok(r); }
       try { g.postMessage({ id, r: await g.LesNetEngine[op](...args) }); }
       catch (e) { g.postMessage({ id, e: String((e && e.message) || e) }); }
     };
