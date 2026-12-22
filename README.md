@@ -12,14 +12,14 @@
 
 [![Demo](https://img.shields.io/badge/-Live_Demo-black?style=for-the-badge&logo=render)](https://lesnet.onrender.com/) 
 
-<sub><i>Please note that the application enters a dormant state when not in use to conserve resources. This means it might take a moment to warm up when you first access the site. Any initial slow down will ease after a moment. Thank you for your patience.
-</i></sub>
+<sub><i>The demo sleeps when nobody is using it, so the first visit after a quiet spell can take a few moments to wake it.</i></sub>
 
 ## Table of Contents
 - [Getting Started](#getting-started)
 - [Data](#data)
 - [Model](#model)
 - [Performance](#performance)
+- [The App](#the-app)
 - [JEPA World Model](#jepa-world-model)
 - [Contributing](#contributing)
 - [License](#license)
@@ -54,6 +54,13 @@ To quickly set up LesNet for development, follow these steps
    ```bash
    pserve development.ini --reload
    ```
+   Then open http://localhost:6543. The models are fetched on first use.
+
+To run it the way the live demo does, which starts much faster:
+```bash
+python -m commands.build_site --out www
+python -m lesnet.serve www
+```
 
 ## Running the Tests and Linting
 [![Actions Status](https://github.com/Thomasbehan/LesNet/workflows/Automated%20Testing/badge.svg)](https://github.com/Thomasbehan/LesNet/actions)
@@ -91,7 +98,7 @@ an auxiliary fine-grained lesion classifier — not a plain top-N classifier. Se
 
 | Model | Tier | Trained on | Input | Notes |
 |-------|------|-----------|-------|-------|
-| **M-4s** | Released ✅ | 40k-image ISIC sample | 224px | Current released EfficientNetV2-S triage model (powers the live demo). |
+| **M-4s** | Released ✅ | 40k-image ISIC sample | 224px | Released EfficientNetV2-S triage model. The live demo uses the smaller [JEPA family](#jepa-world-model). |
 | **M-4** | Planned 🏆 | Full ISIC archive (531,667 images) | — | Full-data model — training scheduled, not yet released. |
 | M-0003 / M-0015 / M-0015s / M-0031 | Legacy 💾 | — | — | Deprecated single-label classifiers. |
 
@@ -148,6 +155,16 @@ Held-out test metrics (malignant-vs-rest, sensitivity-first operating point):
 | **Precision**     | 80% - 90%     | ![Progress](https://progress-bar.dev/100/?scale=80..90&title=progress&suffix=) |
 | **Recall**        | 85% - 95%     | ![Progress](https://progress-bar.dev/92/?scale=85..95&title=progress&suffix=)  |
 
+## The App
+
+Scan a spot with a phone or computer, get advice on how soon to have it seen, look at it in 3D, and track it over time.
+A small square around the spot is scored by the server and dropped; it is never saved. Tracked spots stay in your own
+browser.
+
+On clinic photos from a team it never learned from it flagged 89% of skin cancers but only **58% of melanomas**, so a
+calm result is not an all-clear. [`docs/app.md`](docs/app.md) has the full figures, how it compares with five other
+encoders, exactly what is sent, and how it is built.
+
 ## JEPA World Model
 
 A **deployable skin-lesion triage family** built on [DINOv2](https://github.com/facebookresearch/dinov2)
@@ -163,7 +180,7 @@ Held-out test split, measured **through the served ONNX artifact** — not an in
 | Medium | DINOv2 ViT-B/14 | 85.5M | 0.929 | 0.910 | 0.963 | 0.173 | 0.853 | 1.00 | 435 MB | ✅ |
 | Large | DINOv2 ViT-L/14 | 303M | 0.908 | 0.864 | 0.951 | 0.166 | 0.826 | 1.00 | 1.3 GB | ❌ research only |
 
-**Small powers the live demo** (v5.1: measured on the full 5,913-image test split; Medium/Large rows are
+**Small powers the `/predict` API and, with heads refitted for phone photos, the app** (v5.1: measured on the full 5,913-image test split; Medium/Large rows are
 the v5.0.0 n=400 figures). It beats Large on every clinical metric at 1/14 the size — quality scales
 *inversely* with capacity here because the heads are linear probes on frozen features — and peaks at
 ~200 MB on a 12 MP phone photo, where Medium sat too close to the demo's 512 MB limit. See

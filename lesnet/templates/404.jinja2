@@ -1,11 +1,18 @@
-{% extends "layout.jinja2" %}
-
-{% block title %}Page not found — LesNet{% endblock %}
-
-{% block content %}
-<div class="lost">
-  <h1>There's no page at this address</h1>
-  <p>The link may be old or mistyped. You can still check a skin spot from the home page.</p>
-  <a class="btn primary" href="/">Check a spot</a>
-</div>
-{% endblock content %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page not found, LesNet</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ request.static_path('lesnet:static/favicon-32.png') }}">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,100..151,300..700&display=swap">
+<link rel="stylesheet" href="{{ request.static_path('lesnet:static/app/app.css') }}">
+</head>
+<body data-flow="1">
+<main class="home">
+  <div class="stage"></div>
+  <div class="sheet"><div class="words"><h1>Nothing here</h1><p class="muted">That page doesn't exist.</p><div class="row"><a class="btn go" href="/" style="text-decoration:none">Check a spot</a></div></div>
+  <p class="disc">Research and triage tool, not a diagnostic device. It can miss cancer. If a spot worries you, see a doctor.</p></div>
+</main>
+</body>
+</html>

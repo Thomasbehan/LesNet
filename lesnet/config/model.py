@@ -1,3 +1,6 @@
+import os
+
+
 class ModelConfig(object):
     """Released-model registry used by the web app and the model downloader.
 
@@ -28,3 +31,12 @@ class ModelConfig(object):
         'medium': f'https://github.com/Thomasbehan/LesNet/releases/download/{JEPA_RELEASE}/lesnet-jepa-medium.tar.gz',
         'large': f'https://github.com/Thomasbehan/LesNet/releases/download/{JEPA_RELEASE}/lesnet-jepa-large.tar.gz',
     }
+
+    # Where the website sends a photo to be checked: '' is this same server. A static copy of the site, which never
+    # sleeps, is built with LESNET_CHECK_AT set to the address of the server that does the checking.
+    CHECK_AT = os.environ.get('LESNET_CHECK_AT', '')
+
+    # What the website's checker (lesnet/spot.py) adds to the small JEPA encoder: scoring lines and cut-offs fitted on
+    # phone photos. The accuracy figures shown in static/app/app.js belong to this version.
+    SPOT_VERSION = 'spot-1'
+    SPOT_URL = f'https://github.com/Thomasbehan/LesNet/releases/download/v5.2.0/lesnet-{SPOT_VERSION}.tar.gz'

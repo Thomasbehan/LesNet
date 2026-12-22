@@ -16,6 +16,7 @@ from lesnet.config.model import ModelConfig
 from lesnet.ml.artifacts import BUNDLE_FILE, MODEL_FILE
 from lesnet.data.records import LesionRecord
 from lesnet.data.taxonomy import TRIAGE_CLASSES, triage_index
+from lesnet.models.bundle import ensure_bundle
 
 log = logging.getLogger(__name__)
 TRIAGE_ARTIFACTS_DIR = os.environ.get('LESNET_TRIAGE_ARTIFACTS', 'models/triage')
@@ -64,27 +65,10 @@ def _ensure_triage_model(directory):
 
 def _ensure_jepa_model(variant, home):
     """Download + extract the released JEPA variant if absent, so the demo self-heals."""
-    import tarfile
-    import tempfile
-
-    target = os.path.join(home, variant)
-    if os.path.exists(os.path.join(target, 'jepa_config.json')):
-        return target
     url = ModelConfig.JEPA_URLS.get(variant)
     if not url:
         raise FileNotFoundError(f'no released JEPA variant {variant!r}')
-    os.makedirs(home, exist_ok=True)
-    log.info("Fetching JEPA %s from %s", variant, url)
-    with tempfile.NamedTemporaryFile(suffix='.tar.gz', delete=False) as handle:
-        response = requests.get(url, stream=True, timeout=600)
-        response.raise_for_status()
-        for chunk in response.iter_content(1 << 20):
-            handle.write(chunk)
-        archive = handle.name
-    with tarfile.open(archive) as tar:
-        tar.extractall(home)
-    os.unlink(archive)
-    return target
+    return ensure_bundle(url, home, variant, ['jepa_config.json'])
 
 
 def _get_predictor():

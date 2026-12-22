@@ -1,42 +1,39 @@
-# Official Ubuntu base image with Python 3.12
-FROM ubuntu:24.04
+# The server hands out the website as plain files and scores photos (/check, /predict). None of that needs the training
+# stack, and a small image wakes faster on hosts that put idle services to sleep.
+FROM python:3.12-slim AS build
 
+RUN python -m venv /venv
+ENV PATH="/venv/bin:$PATH" PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 
-# System packages in ONE layer.
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-        python3.12 python3.12-venv python3.12-dev curl ca-certificates && \
-    apt-get clean && rm -rf /var/lib/apt/lists/*
+COPY setup.py MANIFEST.in README.md CHANGES.txt production.ini ./
+COPY commands ./commands
+COPY lesnet ./lesnet
+RUN pip install .
 
-# Ubuntu 24.04 ships an externally-managed Python (PEP 668) whose pip comes from a .deb and has
-# no RECORD file, so `pip install --upgrade pip` cannot uninstall it and dies with
-#   "Cannot uninstall pip 24.0, RECORD file not found"
-# — which failed every build here from 2026-06-15 onward. --break-system-packages does not help:
-# it waives the PEP 668 guard, not the missing-RECORD uninstall. A venv owns its own pip, so the
-# upgrade becomes an ordinary install and the whole class of problem disappears.
-RUN python3.12 -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH" \
-    VIRTUAL_ENV=/opt/venv \
-    PYTHONUNBUFFERED=1
-RUN pip install --upgrade pip setuptools wheel
-
-COPY . /app/
-RUN pip install -e .
-
-# Bake the served model into the image AND construct the predictor at BUILD time. _get_predictor()
-# downloads the default variant (small, ~165 MB RSS — it leaves real headroom on a 512 MB instance,
-# where medium's ~435 MB did not) from ModelConfig.JEPA_URLS, the single source of truth for the
-# release URL. Fetching at runtime instead would make the first request after a cold start pull
-# the model and time out; a missing dependency or bad artifact fails the build here, loudly.
+# Everything is fetched and built HERE, never while a visitor waits, and a missing dependency or a dead release
+# address fails the build, loudly: the pages, then a real photo's worth of pixels through the website's checker, then
+# the /predict model.
+RUN python -m commands.build_site --out www
+RUN python -c "from lesnet import spot; r = spot.desk.check(bytes(spot.PHOTO_BYTES)); print('checker OK:', r['kind'], r['ms'], 'ms')"
 RUN python -c "import lesnet.views.api as api; p = api._get_predictor(); \
 print('predictor OK:', api.JEPA_VARIANT, type(p).__name__, p.encoder.precision)" && \
     test -f models/jepa/small/jepa_config.json
 
-# Run as a non-root user; it still owns /app so the runtime self-heal path can write there.
-RUN useradd -ms /bin/bash appuser && chown -R appuser /app /opt/venv
+# The installed package is the one that runs; a second copy in /app would only shadow it.
+RUN rm -rf lesnet commands build *.egg-info setup.py MANIFEST.in README.md CHANGES.txt
+
+
+FROM python:3.12-slim
+
+RUN useradd --create-home appuser
+ENV PATH="/venv/bin:$PATH" PYTHONUNBUFFERED=1
+WORKDIR /app
+# Bytecode was compiled when pip installed the packages, so nothing is compiled while the service wakes.
+COPY --from=build --chown=appuser:appuser /venv /venv
+COPY --from=build --chown=appuser:appuser /app /app
 USER appuser
 
 EXPOSE 6543
 
-CMD ["pserve", "production.ini"]
+CMD ["python", "-m", "lesnet.serve", "www"]

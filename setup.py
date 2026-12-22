@@ -7,28 +7,33 @@ with open(os.path.join(here, 'README.md'), 'r', encoding='utf-8', newline='') as
 with open(os.path.join(here, 'CHANGES.txt'), 'r', encoding='utf-8', newline='') as f:
     CHANGES = f.read()
 
+# What the web app and /predict need, and no more: a server that wakes from sleep loads all of it.
 requires = [
     'pyramid==2.1',
     'pyramid_jinja2==2.10.1',
-    'pyramid_debugtoolbar==4.12.1',
     'waitress==3.0.2',
-    'tensorflow==2.21.0',
-    'tensorboard==2.20.0',
     'numpy==2.4.6',
     'Pillow==12.3.0',
     'requests==2.34.2',
+    'tqdm==4.68.2',
+    # /predict serves the JEPA family by default (views/api.py): its encoder runs in onnxruntime and its heads are
+    # joblib files. Both are RUNTIME dependencies; missing ones only show up on the first request.
+    'onnxruntime==1.27.0',
+    'joblib>=1.4',
+]
+
+# Building datasets and training or serving the TensorFlow triage model.
+train_require = [
+    'tensorflow==2.21.0',
+    'tensorboard==2.20.0',
     'scipy==1.17.1',
     'scikit-learn==1.9.0',
-    'tqdm==4.68.2',
     'opencv-python-headless==4.13.0.92',
-    # The web demo serves the JEPA family by default (views/api.py), which loads its encoder
-    # through onnxruntime. That made it a RUNTIME dependency of the app, not just of the optional
-    # [jepa] training extra — without it here, a deployment installing only base requires imports
-    # fine and then raises ModuleNotFoundError on the first /predict.
-    'onnxruntime==1.27.0',
 ]
 
 tests_require = [
+    *train_require,
+    'pyramid_debugtoolbar==4.12.1',         # development.ini
     'WebTest==3.0.7',
     'pytest==9.1.0',
     'pytest-cov==7.1.0',
@@ -52,7 +57,7 @@ jepa_require = [
 
 setup(
     name='lesnet',
-    version='5.1.0',
+    version='5.2.0',
     description='LesNet',
     long_description=README + '\n\n' + CHANGES,
     classifiers=[
@@ -72,6 +77,7 @@ setup(
     include_package_data=True,
     zip_safe=False,
     extras_require={
+        'train': train_require,
         'testing': tests_require,
         'jepa': jepa_require,
     },

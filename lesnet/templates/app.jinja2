@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LesNet skin spot check</title>
+<meta name="description" content="Check a skin spot with your phone and track it over time. A research tool, not a diagnostic device.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="lesnet-files" content="{{ files }}">
+<meta name="theme-color" content="#0c3c6c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ request.static_path('lesnet:static/favicon-32.png') }}">
+<link rel="apple-touch-icon" href="{{ request.static_path('lesnet:static/apple-touch-icon.png') }}">
+<link rel="stylesheet" href="{{ request.static_path('lesnet:static/app/app.css') }}">
+</head>
+<body>
+<header>
+  <button class="logo" data-go="home" aria-label="LesNet home"><img src="{{ request.static_path('lesnet:static/app/logo.png') }}" width="40" height="40" alt=""><span>Les<b>Net</b></span></button>
+  <button class="quit" id="quit" aria-label="Close and start over"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+</header>
+<nav>
+  <button data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.500 4.500l2.500 2.500M17 17l2.500 2.500M19.500 4.500L17 7M7 17l-2.500 2.500"/></svg>Check</button>
+  <button data-go="spots"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.500" r="2.500"/><path d="M12 9.500v6M6 10.500l6-1 6 1M9 22l3-6.500 3 6.500"/></svg>My spots</button>
+  <button data-go="about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V4M19 20v-9"/></svg>Accuracy</button>
+</nav>
+<main id="view" tabindex="-1"></main>
+
+<div id="scan" hidden role="dialog" aria-label="Camera scanner">
+  <video id="cam" playsinline muted></video><canvas id="hud"></canvas>
+  <div class="say" id="say" aria-live="polite"></div>
+  <button class="x" id="scan-x" aria-label="Close camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  <div class="tools"><button id="voice" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11"/></svg><span>Voice</span></button><button id="lamp" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 8-12h-6z"/></svg><span>Light</span></button></div>
+  <div class="dock"><div class="side"></div><button class="snap" id="snap" aria-label="Take the scan"></button><div class="side"><button class="done" id="scan-done" hidden></button></div></div>
+</div>
+<input type="file" id="pick" accept="image/*" multiple hidden>
+<input type="file" id="shoot" accept="image/*" capture="environment" hidden>
+<noscript><p style="padding:24px">LesNet needs JavaScript. If a spot worries you, see a doctor.</p></noscript>
+<script src="{{ request.static_path('lesnet:static/app/app.js') }}" data-check="{{ check }}" data-sw="/sw.js"></script>
+</body>
+</html>

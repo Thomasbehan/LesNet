@@ -31,6 +31,8 @@ test
 /venv/
 .venv/
 /artifacts/
+/models/web/
+/models/jepa/
 # prevent models being commited to github
 **/*.h5
 *.h5
@@ -38,3 +40,4 @@ test
 *.tflite
 **/*.keras
 *.keras
+/www/

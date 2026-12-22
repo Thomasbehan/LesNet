@@ -1,0 +1,33 @@
+# The website as a free Render static site: plain files on a CDN, so the page opens at once and never sleeps. It sends
+# photos to the existing `LesNet` web service (Dockerfile), which it wakes as soon as the page opens.
+# Nothing uses this file until a Blueprint is created from it in the Render dashboard.
+#
+# The headers repeat lesnet/site.py; tests/test_site.py fails if the two ever differ.
+services:
+  - type: web
+    name: lesnet-app
+    runtime: static
+    buildCommand: pip install . && python -m commands.build_site --out dist/site
+    staticPublishPath: dist/site
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: LESNET_CHECK_AT
+        value: https://lesnet.onrender.com
+    routes:
+      - type: redirect
+        source: /supported-diagnoses
+        destination: /
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self' https://lesnet.onrender.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /static/app/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
