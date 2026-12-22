@@ -55,6 +55,14 @@ jepa_require = [
     'psutil>=5.9',           # measured inference-RSS budget gate
 ]
 
+# LesNet's own network (lesnet/spotnet/): training it and packing it for the app. pip install -e ".[spot]"
+spot_require = [
+    'torch>=2.6',
+    'timm>=1.0.20',
+    'onnx>=1.16',
+    'onnxscript>=0.1',
+]
+
 setup(
     name='lesnet',
     version='5.2.0',
@@ -80,6 +88,7 @@ setup(
         'train': train_require,
         'testing': tests_require,
         'jepa': jepa_require,
+        'spot': spot_require,
     },
     install_requires=requires,
     entry_points={
