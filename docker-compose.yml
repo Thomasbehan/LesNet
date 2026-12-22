@@ -1,16 +1,6 @@
-version: '3.8'
-
+# The site exactly as it is deployed. To work on it, use `pserve development.ini --reload` instead (see README.md).
 services:
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: lesnet:0.1.5
-    environment:
-      - PYTHONUNBUFFERED=1
-    volumes:
-      - .:/app
+    build: .
     ports:
       - "6543:6543"
-      - "6006:6006"
-    command: ["pserve", "development.ini", "--reload"]

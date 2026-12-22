@@ -1,20 +1,18 @@
-{% extends "layout.jinja2" %}
-
-{% block content %}
-<div class="content" style="text-align: center; padding: 50px; background-color: #f8f9fa;">
-  <h1 style="font-size: 3em; color: #343a40;">
-    <span class="font-semi-bold">Les</span><span class="smaller">Net</span>
-  </h1>
-  <p class="lead" style="font-size: 2em; color: #dc3545;">
-    <i class="fas fa-exclamation-triangle" style="color: #dc3545; margin-right: 10px;"></i>
-    <span class="font-semi-bold">404</span> Page Not Found
-  </p>
-  <p style="font-size: 1.2em; color: #6c757d;">
-    Oops! It seems the page you're looking for doesn't exist.
-  </p>
-  <div style="margin-top: 30px;">
-    <a href="/" style="text-decoration: none; color: white; background-color: #007bff; padding: 10px 20px; border-radius: 5px;">Go to Homepage</a>
-  </div>
-</div>
-
-{% endblock content %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page not found, LesNet</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ request.static_path('lesnet:static/favicon-32.png') }}">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,100..151,300..700&display=swap">
+<link rel="stylesheet" href="{{ request.static_path('lesnet:static/app/app.css') }}">
+</head>
+<body data-flow="1">
+<main class="home">
+  <div class="stage"></div>
+  <div class="sheet"><div class="words"><h1>Nothing here</h1><p class="muted">That page doesn't exist.</p><div class="row"><a class="btn go" href="/" style="text-decoration:none">Check a spot</a></div></div>
+  <p class="disc">Research and triage tool, not a diagnostic device. It can miss cancer. If a spot worries you, see a doctor.</p></div>
+</main>
+</body>
+</html>

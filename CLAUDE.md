@@ -6,11 +6,11 @@
 
 ## What this is
 
-LesNet (Python package **`lesnet`**, v5.0.0) is a deep-learning tool for **skin lesion triage** from dermoscopic images. One repo, three concerns:
+LesNet (Python package **`lesnet`**, v5.2.0) is a deep-learning tool for **skin lesion triage** from dermoscopic images. One repo, three concerns:
 
 1. **Data pipeline** — download the ISIC archive and build a leakage-free, patient/lesion-grouped manifest CSV.
 2. **Training** — a multi-task EfficientNetV2-S model (image + patient metadata) producing a 3-way **triage** head (benign / suspicious / malignant) plus an auxiliary fine-grained diagnosis head; temperature-calibrated, OOD-gated, conformal-wrapped, sensitivity-first operating point.
-3. **Web app** — a Pyramid + Jinja2 site that runs the calibrated, **abstaining** triage predictor on an uploaded image (live demo: `lesnet.onrender.com`).
+3. **Web app** — a phone-first app whose server scores a small crop of each photo (`/check`, nothing stored) and keeps the tracker in the visitor's browser, plus a `/predict` API (live demo: `lesnet.onrender.com`, which must stay on Render's free plan). See `docs/app.md`.
 
 **Medical disclaimer (keep it intact).** LesNet is a research/triage tool, **not** a diagnostic device. Never reword the README/UI disclaimer to imply clinical fitness.
 
@@ -33,7 +33,9 @@ LesNet (Python package **`lesnet`**, v5.0.0) is a deep-learning tool for **skin 
 ```
 lesnet/                        # the package
   __init__.py                  # main(): Pyramid WSGI app factory (pyramid imported lazily)
-  routes.py                    # routes: home, supported-diagnoses, predict, labels
+  routes.py                    # routes: home, sw.js, manifest, ready, check, predict, labels
+  spot.py                      # the app's checker: /ready wakes the model, /check scores 256x256 bare pixels
+  site.py · serve.py           # the site as plain files; the quick server for them (framework loaded only for /predict)
   config/model.py              # ModelConfig — released-model registry (MODEL_URLS) for the web app + downloader
   data/                        # data subsystem (stage 1: source -> sort -> balance -> manifest; no TF)
     config.py                  # SourcingConfig
@@ -54,15 +56,17 @@ lesnet/                        # the package
     inference.py               # TriagePredictor — quality/OOD gate -> calibrated triage -> abstention/conformal
     synthetic.py               # synthetic records for the CPU smoke path
     artifacts.py               # model + bundle save/load
-  models/downloader.py         # pull a released model by id from ModelConfig.MODEL_URLS
-  views/{api,default,notfound}.py   # /predict + /labels (lazy TriagePredictor); home + supported-diagnoses; 404
-  templates/*.jinja2 · static/      # web UI
+  models/{downloader,bundle}.py  # pull a released model by id; fetch + unpack a released bundle on first use
+  views/{app,api,notfound}.py  # the app's page + checker; /predict + /labels (lazy predictor); 404
+  static/app/                  # the app: app.js (screens), engine.js (worker), sw.js (offline), app.css
+  templates/*.jinja2           # app shell; 404
 commands/                      # CLI scripts (run from repo root)
   build_dataset.py                               # stage 1: source -> canonicalise -> quality -> balance -> sort -> manifest
   run_train_triage.py                            # train (--smoke for a CPU synthetic end-to-end run)
   run_evaluate.py                                # evaluation report + model card
   run_triage_inference.py · run_validation_check.py   # inference (single image / validation set)
   download_model.py · package_model.py           # fetch / package release assets
+  build_site.py                                  # write the site as plain files for lesnet.serve or a static host
 tests/                         # pytest suite (CPU-only via conftest.py)
 scripts/train_full_m4.sh       # full GPU pipeline (download -> manifest -> train -> package -> evaluate), nix-shell
 development.ini / production.ini / testing.ini   # Pyramid/waitress config (port 6543)
@@ -81,6 +85,10 @@ Dockerfile / docker-compose.yml                  # container (production.ini); c
 ## Conventions & gotchas
 
 - **The web app loads the model lazily**, on first `/predict` or `/labels` (`views/api.py:_get_predictor`). It boots without a model and self-heals by fetching the released **M-4s** model into `LESNET_TRIAGE_ARTIFACTS` (default `models/triage`) if absent; if the model is unavailable, `/predict` returns a graceful `503` abstain, not a crash.
+- **Start-up time matters.** The demo wakes from sleep on a tenth of a processor. `lesnet/serve.py` must not import Pyramid, numpy or any AI library at the top; `tests/test_site.py` checks this. `production.ini` and the Dockerfile serve `www/`, built by `commands/build_site.py`.
+- **One encoder, 512 MB.** `/check` and `/predict` share `lesnet.jepa.serve.shared_encoder`; a second copy would not fit.
+- **The accuracy figures in `static/app/app.js` belong to `SPOT_VERSION`.** Re-measure and update them, and `docs/app.md`, whenever it changes.
+- **A photo sent to `/check` is never stored or logged.** The app and `docs/app.md` promise this.
 - **No XLA/JIT.** `lesnet/ml/training.py` disables XLA (`jit_compile=False`, `set_jit(False)`, `TF_XLA_FLAGS`): the pip TensorFlow wheel's Triton-GEMM CPU path and GPU `libdevice` lookup are unavailable on many hosts, and the model trains fine on the standard executor. Don't re-enable it without a libdevice-complete CUDA environment.
 - **Tests run on CPU.** `conftest.py` sets `CUDA_VISIBLE_DEVICES=-1` so the suite is deterministic and GPU-independent (CI has no GPU). Real GPU training runs outside the test suite via `scripts/train_full_m4.sh` inside a CUDA nix-shell.
 - **Match the existing style:** plain framework-light Python, pure-logic modules in `lesnet/ml/`, hyperparameters as dataclass fields in `lesnet/ml/config.py` (`PipelineConfig`). Released-model URLs live in `config/model.py` (`ModelConfig.MODEL_URLS`).

@@ -8,6 +8,7 @@ lesion-gate are FIT on the SAME ONNX embeddings that are served, so train == ser
 """
 import json
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -112,6 +113,12 @@ class OnnxEncoder:
         return tokens.mean(axis=1)                               # (B, D)
 
 
+@lru_cache(maxsize=1)
+def shared_encoder(artifacts_dir):
+    """One copy of the encoder for /predict and the website's checker: a second would not fit beside it in 512 MB."""
+    return OnnxEncoder(artifacts_dir, threads=1)
+
+
 class TorchEncoder:
     """GPU torch encoder with OnnxEncoder's interface, for FITTING heads only.
 
@@ -175,8 +182,11 @@ def _fit_encoder(artifacts_dir):
     return OnnxEncoder(artifacts_dir, threads=max(1, (os.cpu_count() or 4) - 1))
 
 
-def build_demo_head(artifacts_dir, manifest, max_fit=3000, **_ignore):
-    """Fit + persist the multi-class diagnosis head on the served ONNX embeddings."""
+def build_demo_head(artifacts_dir, manifest, max_fit=3000, min_per_class=0, **_ignore):
+    """Fit + persist the multi-class diagnosis head on the served ONNX embeddings.
+
+    `max_fit=0` uses every train/val row. `min_per_class` drops diagnoses too rare to learn (and too
+    rare to show users as something the model "recognises")."""
     import joblib
     from lesnet.data.records import load_manifest
     from sklearn.linear_model import LogisticRegression
@@ -185,6 +195,9 @@ def build_demo_head(artifacts_dir, manifest, max_fit=3000, **_ignore):
     enc = _fit_encoder(artifacts_dir)
     records = [r for r in load_manifest(manifest)
                if r.split in ('train', 'val') and r.diagnosis and r.diagnosis not in EXCLUDE_DIAGNOSES]
+    if min_per_class:
+        counts = Counter(r.diagnosis for r in records)
+        records = [r for r in records if counts[r.diagnosis] >= min_per_class]
     if not records:
         raise ValueError('manifest has no train/val rows with a usable diagnosis label.')
     if max_fit and len(records) > max_fit:
@@ -355,7 +368,7 @@ class JEPADemoPredictor:
             self.mal_refer, self.mal_urgent = float(head['mal_refer']), float(head['mal_urgent'])
         else:
             self.mal_coef = None
-        self.encoder = OnnxEncoder(artifacts_dir, threads=1)
+        self.encoder = shared_encoder(str(artifacts_dir))
         self.bundle = {'label_maps': {'fine_vocabulary': {
             name: i for i, name in enumerate(self.meta['classes'])}}}
         ood_path = artifacts_dir / OOD_FILE
