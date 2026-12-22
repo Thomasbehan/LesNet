@@ -101,17 +101,27 @@ with no signal. It asks for the camera and nothing else, and its data is left ou
   own copy of the model's steps (`lesnet/models/npu.py`): that interface lacks some of them, which would otherwise cut
   the model into 41 pieces. **This has only run in an emulator, which has no such chip,** so its speed on a real phone is
   unknown.
-- **Memory.** In the emulator the app peaked at 342 MB, during that one trial. That was with version 5.2's model. The
-  new one has passed the unit tests but hasn't been run in the emulator yet.
+- **Memory.** In the emulator, version 5.3 settles at about 260 MB, plus 150 MB for the screens, which Android runs in a
+  process of their own. During that one trial the first figure peaks at about 450 MB, so the two together briefly pass
+  512 MB.
+- **No connection needed.** Version 5.3 was tried in the emulator in flight mode, from its first start: all three
+  samples gave the same advice as the website.
 - **Size.** About 87 MB to install, of which 47 MB is the model. It unpacks the model once, which takes another 87 MB.
 
 ```bash
 python -m commands.build_phone_app              # puts the screens and the released model into the project
 cd android
 ./gradlew testDebugUnitTest assembleDebug       # needs JDK 17 and the Android SDK, version 35
+./gradlew assembleRelease                       # the APK that goes on a release, for ARM phones only
 ```
 
-The app is built by hand for now and isn't in a store. An iPhone version needs a Mac and an Apple developer account.
+The app is built by hand for now and isn't in a store. Each release carries it as `LesNet-X.Y.Z.apk`. Its version comes
+from `setup.py`.
+
+**Signing.** Android only installs an update that is signed with the same key as the app already on the phone. Set
+`LESNET_KEYSTORE` (the key file's full path, with a key named `lesnet`) and `LESNET_KEYSTORE_PASSWORD` to sign with a
+lasting key. Without them the release build uses the debug key of the computer it was built on, so moving to another key
+means backing up the spots, removing the app and installing it again. An iPhone version needs a Mac and an Apple developer account.
 
 ## Files
 
@@ -152,3 +162,4 @@ sending photos to the server above. Nothing uses it until a Blueprint is created
 3. Change `SPOT_VERSION` and `SPOT_URL` in `lesnet/config/model.py`. The app receives the cut-offs from the server, so
    the two can never disagree.
 4. Measure it again, then update the figures in `app.js`, `own-model.md` and here.
+5. Build the APK as above and attach it to the same release.

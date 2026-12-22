@@ -5,6 +5,13 @@ plugins {
 
 val runtime = "1.32.0"
 
+// The app carries the project's own version, so an APK always says which release it belongs to.
+val release = Regex("""version='(\d+)\.(\d+)\.(\d+)'""").find(file("../../setup.py").readText())!!.groupValues.drop(1).map { it.toInt() }
+
+// A phone only updates an app signed with the same key. Without these two, a release gets this computer's debug key.
+val keystore: String? = System.getenv("LESNET_KEYSTORE")
+val keystorePassword: String? = System.getenv("LESNET_KEYSTORE_PASSWORD")
+
 android {
     namespace = "io.github.thomasbehan.lesnet"
     compileSdk = 35
@@ -13,13 +20,24 @@ android {
         applicationId = "io.github.thomasbehan.lesnet"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = release[0] * 10000 + release[1] * 100 + release[2]
+        versionName = release.joinToString(".")
         ndk { abiFilters += "arm64-v8a" }
+    }
+    signingConfigs {
+        if (keystore != null) create("lasting") {
+            storeFile = file(keystore)
+            storePassword = keystorePassword
+            keyAlias = "lesnet"
+            keyPassword = keystorePassword
+        }
     }
     buildTypes {
         debug { ndk { abiFilters += "x86_64" } }                      // so that it also runs in an emulator on a PC
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName(if (keystore != null) "lasting" else "debug")
+        }
     }
     androidResources { noCompress += listOf("onnx", "bin") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
