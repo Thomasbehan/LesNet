@@ -21,6 +21,21 @@ picture layer and keeps the tracker. The server does one thing: it scores a smal
 It installs from the browser's menu. With no connection the page and the tracker still open; checking a new photo
 needs the server.
 
+### The pigment view
+
+It splits each point's darkness into shade, brown pigment and blood by colour. Dense or deep pigment looks grey, blue
+or black, so colour alone would call it shade. Darkness that light can't explain is therefore counted as pigment too:
+shadows and skin creases run on to the edge of the photo, while a dark spot is an island in lighter skin.
+
+It was measured on 265 openly licensed clinic photos that played no part in its design. Of 85 dark moles, melanomas and
+other dark spots, 83 are painted darker than the skin around them; by colour alone it was 34. The other two are a red
+lump and a purple spot. Pink and red spots look as they did, and so does skin in shadow.
+
+It has three limits. Pen ink counts as pigment. So does a deep shadow that lies wholly inside the photo, such as a pit.
+A dark spot that touches the edge of the photo can still look pale, because it can't be told from a shadow.
+
+The blood view shows redness only, so a black spot looks pale there.
+
 ## Where photos go
 
 | | Leaves the device? | Kept? |
@@ -133,7 +148,7 @@ the app and installing it again. An iPhone version needs a Mac and an Apple deve
 | Where | What |
 |---|---|
 | `lesnet/static/app/app.js` | screens, scanner, tracker, motion |
-| `lesnet/static/app/engine.js` | worker: asks the checker, combines photos, screen-grid check, Enhanced view |
+| `lesnet/static/app/engine.js` | worker: asks the checker, combines photos, screen-grid check, Enhanced, Pigment, Blood |
 | `lesnet/static/app/sw.js` | instant start and offline page |
 | `lesnet/spot.py` | the checker: `GET /ready` wakes the model, `POST /check` scores one photo |
 | `lesnet/views/app.py` | the page, the manifest and the checker in the web framework (`development.ini`) |
