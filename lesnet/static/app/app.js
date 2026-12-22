@@ -54,6 +54,7 @@ const DX = {
   "basal cell carcinoma": ["Basal cell carcinoma", "The most common skin cancer. It grows slowly, rarely spreads and is very treatable."],
   "squamous cell carcinoma": ["Squamous cell carcinoma", "A common skin cancer that can spread if it is left. Usually cured when removed early."],
   "melanoma": ["Melanoma", "The most serious of the common skin cancers. Early removal makes a very large difference."],
+  "other harmless spot": ["Another harmless spot", "Such as a skin tag, a firm scar-like bump, a wart or a small knot of blood vessels."],
 };
 const nice = (l) => (DX[l] || [l])[0];
 const SIGNS = [                                                          // key, full wording for the doctor's summary, short wording, icon
@@ -412,10 +413,10 @@ function why(c, level) {
   if (!w.length) w.push(level === "unsure" ? "The photo was too unclear, or didn't look like a skin spot, so finding nothing in it means very little." : "Nothing in the photo matched the spots that needed treatment, and you reported no warning signs."); return w;
 }
 function result() {
-  const c = check, d = c.done, level = judge(c), top = d.dx.slice(0, 3), low = level === "low", benignTop = ["nevus", "seborrheic keratosis"].includes(top[0].label); let at = 0, layer = "photo";
+  const c = check, d = c.done, level = judge(c), top = d.dx.slice(0, 3), low = level === "low", benignTop = ["nevus", "seborrheic keratosis", "other harmless spot"].includes(top[0].label); let at = 0, layer = "photo";
   const notes = []; if (!d.sameSpot) notes.push(["These may be different spots", "Check one spot at a time."]); if (d.used < c.shots.length) notes.push([`${c.shots.length - d.used} photo${c.shots.length - d.used > 1 ? "s" : ""} left out`, "Didn't look like a close-up of a spot."]); if (c.force) notes.push(["Trust this less", "The photo didn't look like a skin spot."]);
   if (c.shots.some((s) => stats(s.px, M).sharp < BLUR)) notes.push(["Blurry photo", "A sharper one could change this."]);
-  if (target && c.shots[0].r && target.checks.at(-1).id) { let s = 0; const q = target.checks.at(-1).id; for (let i = 0; i < q.length; i++) s += q[i] * c.shots[0].r.id[i]; if (s < SAME) notes.push([`Is this “${esc(target.name)}”?`, "It looks different from last time. If it has changed this much, have it seen."]); }
+  if (target && c.shots[0].r && target.checks.at(-1).id && target.checks.at(-1).by === d.model) { let s = 0; const q = target.checks.at(-1).id; for (let i = 0; i < q.length; i++) s += q[i] * c.shots[0].r.id[i]; if (s < d.same) notes.push([`Is this “${esc(target.name)}”?`, "It looks different from last time. If it has changed this much, have it seen."]); }
   if (d.melFlag && top[0].label !== "melanoma") notes.unshift(["Melanoma can't be ruled out", "Let a doctor decide, whatever the matches say."]);
   const step = { low: 0, check: 1, soon: 2 }[level], layers = LAYERS.filter((l) => l[0] !== "relief" || relief());
   screen(`${LENS}${c.shots.length > 1 ? `<div class="shots">${c.shots.map((s, i) => dotAt(i, `Photo ${i + 1}`, false, s.r.kind === "spot" || c.force ? "" : "bad")).join("")}</div>` : ""}<div class="layers" role="group" aria-label="Ways to look at it"><span class="halo"></span>${layers.map((l, i) => `<button data-l="${l[0]}" aria-pressed="false" style="--i:${i}">${l[1]}</button>`).join("")}</div><p class="cap" id="cap"></p>`,
@@ -432,7 +433,6 @@ function result() {
   $("#new").onclick = () => { target = null; home(); }; $("#save").onclick = () => target ? addCheck(target, c, level) : saveNew(c, level);
   $("#copy").onclick = async (e) => { const t = summary(c, level); try { await navigator.clipboard.writeText(t); e.target.textContent = "Copied"; } catch (_) { $("#copied").innerHTML = `<textarea class="field" readonly aria-label="Summary for a doctor">${esc(t)}</textarea>`; $("#copied").scrollIntoView({ block: "center" }); } };
 }
-const SAME = -0.098;
 const summary = (c, level) => `Skin spot check, ${day(Date.now())}\nResult: ${VERDICT[level][0]}\nLooks most like: ${c.done.dx.slice(0, 3).map((q) => `${nice(q.label)} ${Math.round(q.p * 100)}%`).join(", ")}\nWhat I've noticed: ${SIGNS.filter(([k]) => c.signs.has(k)).map((s) => s[1]).join("; ") || "none of the listed warning signs"}\nPhotos used: ${c.done.used}\nMade with LesNet, a research tool that is not a diagnostic device.`;
 
 // ------------------------------------------------------------------ tracker: people, spots on a body map, dated checks
@@ -446,7 +446,7 @@ const figure = (side, dots = "", id = "") => `<svg viewBox="0 0 100 212" ${id ? 
 const DOT = { low: "#fff", check: "#ffe08a", soon: "#ff8c95", unsure: "#b9c8d5" };
 const mark = (x, y, ink, id = "") => `<g ${id ? `data-spot="${id}" style="cursor:pointer"` : ""}><circle cx="${x}" cy="${y}" r="12" fill="transparent"/><circle class="blip" cx="${x}" cy="${y}" r="10" fill="none" stroke="${ink}" stroke-width="1.500"/><circle cx="${x}" cy="${y}" r="4.200" fill="${ink}" stroke="#0c3c6c" stroke-width="1.200"/></g>`;
 const card = (s) => `<button class="due" data-spot="${s.id}" style="--tone:var(--${s.checks.at(-1).level})"><img src="${s.checks.at(-1).img}" alt=""><span><strong>${esc(s.name)}</strong><span class="fine">${due(s)}</span></span><em></em></button>`;
-const pack = (c, level) => ({ t: Date.now(), img: c.shots[0].photo.toDataURL("image/jpeg", 0.86), derm: toCanvas(c.shots[0].d.view, S).toDataURL("image/jpeg", 0.86), level, dx: c.done.dx.slice(0, 3), signs: [...c.signs], id: c.shots[0].r.id, area: findSpot(pixels(c.shots[0].photo, 0, 0, S, S, 128), 128)?.core || null });
+const pack = (c, level) => ({ t: Date.now(), img: c.shots[0].photo.toDataURL("image/jpeg", 0.86), derm: toCanvas(c.shots[0].d.view, S).toDataURL("image/jpeg", 0.86), level, dx: c.done.dx.slice(0, 3), signs: [...c.signs], id: c.shots[0].r.id, by: c.done.model, area: findSpot(pixels(c.shots[0].photo, 0, 0, S, S, 128), 128)?.core || null });
 
 async function saveNew(c, level) {
   const people = await store.all("people"); let side = "front", pos = null, pid = people[0]?.id || "new", every = 30;

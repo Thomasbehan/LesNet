@@ -24,8 +24,7 @@ def _jpeg(width, height, exif_orientation=None):
 def test_phone_photo_is_shrunk_to_model_input_size():
     array = load_upload(_jpeg(4032, 3024))           # 12 MP, the size that crashed the demo
     assert array.dtype == np.uint8 and array.shape[2] == 3
-    assert max(array.shape[:2]) == 256
-    assert array.shape[:2] == (192, 256)              # aspect ratio kept
+    assert array.shape[:2] == (384, 512)              # shape kept, and its middle square still fills the network's view
 
 
 def test_exif_rotation_is_honoured():

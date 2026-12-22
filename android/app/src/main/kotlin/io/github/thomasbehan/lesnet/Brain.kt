@@ -16,7 +16,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Runs the image encoder on whichever part of this phone does it best.
+ * Runs the network on whichever part of this phone does it best.
  *
  * It starts on the processor, which always works. Once, when the phone is idle, it tries the phone's AI chip (NPU) through
  * Android's neural networks interface and keeps it only if it gives the same answers and is clearly faster.
@@ -45,7 +45,7 @@ class Brain(private val context: Context) {
         }
     }
 
-    fun encode(x: FloatArray): FloatArray = run(session, x)
+    fun read(x: FloatArray): Reading = run(session, x)
 
     /** Worth calling once, after the first screen is ready. Returns what it found, in words, for the log. */
     fun tryFaster(): String {
@@ -78,35 +78,34 @@ class Brain(private val context: Context) {
     private fun open(which: String): OrtSession = OrtSession.SessionOptions().use { o ->
         o.setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
         o.setInterOpNumThreads(1)
-        o.setSymbolicDimensionValue("batch", 1)
         if (which == NPU) o.addNnapi(EnumSet.of(NNAPIFlags.USE_FP16, NNAPIFlags.CPU_DISABLED))
-        env.createSession(File(home, if (which == NPU) "encoder-npu.onnx" else "encoder.onnx").path, o)
+        env.createSession(File(home, if (which == NPU) "model-npu.onnx" else "model.onnx").path, o)
     }
 
-    private fun run(s: OrtSession, x: FloatArray): FloatArray =
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(x), longArrayOf(1, 3, Checker.VIEW.toLong(), Checker.VIEW.toLong())).use { t ->
-            s.run(mapOf("image" to t)).use { r -> FloatArray(Checker.PATCHES * Checker.DIM).also { (r[0] as OnnxTensor).floatBuffer.get(it) } }
-        }
+    private fun run(s: OrtSession, x: FloatArray): Reading {
+        val side = Checker.SIDE.toLong()
+        return OnnxTensor.createTensor(env, FloatBuffer.wrap(x), longArrayOf(1, 3, side, side)).use { t -> s.run(mapOf("image" to t)).use(::reading) }
+    }
 
     private fun time(s: OrtSession, x: FloatArray) = List(5) { val t = System.nanoTime(); run(s, x); (System.nanoTime() - t) / 1_000_000 }.sorted()[2]
 
     /** The app carries the weights at half size; they are written out once at the size the processor wants. */
     private fun unpack(): File {
         val home = File(context.filesDir, "model-${BuildVersion.of(context)}")
-        val done = File(home, "encoder.onnx")
+        val done = File(home, "model.onnx")
         if (done.exists()) return home
         context.filesDir.listFiles { f -> f.name.startsWith("model-") }?.forEach { it.deleteRecursively() }
         home.mkdirs()
         val half = context.assets.open("model/weights.bin").use { it.readBytes() }
         val whole = context.assets.open("model/whole.bin").use { it.readBytes() }
-        RandomAccessFile(File(home, "encoder_fp32.onnx.data"), "rw").use { f ->
+        RandomAccessFile(File(home, "model.onnx.data"), "rw").use { f ->
             f.setLength(half.size * 2L)
             val to = f.channel.map(FileChannel.MapMode.READ_WRITE, 0, half.size * 2L)
             Weights.unpack(half, whole, to)
             to.force()
         }
-        val part = File(home, "encoder.part")
-        for ((name, to) in listOf("encoder-npu.onnx" to File(home, "encoder-npu.onnx"), "encoder.onnx" to part))
+        val part = File(home, "model.part")
+        for ((name, to) in listOf("model-npu.onnx" to File(home, "model-npu.onnx"), "model.onnx" to part))
             context.assets.open("model/$name").use { i -> to.outputStream().use { i.copyTo(it) } }
         check(part.renameTo(done)) { "could not finish unpacking" }     // last, so a half-written model is never opened
         return home
@@ -117,16 +116,23 @@ class Brain(private val context: Context) {
         const val NPU = "AI chip"
         const val TAG = "LesNet"
 
+        fun reading(r: OrtSession.Result): Reading {
+            fun part(name: String) = (r.get(name).get() as OnnxTensor).floatBuffer.let { b -> FloatArray(b.remaining()).also(b::get) }
+            return Reading(part("say"), part("where"), part("feat"))
+        }
+
         /** A made-up picture with detail at several sizes: enough to show up a chip that rounds too coarsely. */
-        fun probe() = FloatArray(3 * Checker.VIEW * Checker.VIEW) { i ->
-            val c = i / (Checker.VIEW * Checker.VIEW)
-            val y = i / Checker.VIEW % Checker.VIEW
-            val x = i % Checker.VIEW
+        fun probe() = FloatArray(3 * Checker.SIDE * Checker.SIDE) { i ->
+            val c = i / (Checker.SIDE * Checker.SIDE)
+            val y = i / Checker.SIDE % Checker.SIDE
+            val x = i % Checker.SIDE
             (0.62f - 0.09f * c + 0.1f * sin(x / (9f + c)) * sin(y / 13f) + 0.05f * sin(x * 1.7f + y * 0.9f)).coerceIn(0f, 1f)
         }
 
-        /** 1 when two sets of patches point the same way. */
-        fun likeness(a: FloatArray, b: FloatArray): Double {
+        /** 1 when two readings point the same way in every part. */
+        fun likeness(a: Reading, b: Reading) = minOf(likeness(a.say, b.say), likeness(a.where, b.where), likeness(a.feat, b.feat))
+
+        private fun likeness(a: FloatArray, b: FloatArray): Double {
             var ab = 0.0
             var aa = 0.0
             var bb = 0.0

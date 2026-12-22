@@ -22,7 +22,7 @@ class ModelConfig(object):
     }
 
     # JEPA family (DINOv2 backbones, Apache-2.0) — self-contained tarballs holding the served ONNX
-    # encoder plus the fitted heads. Small powers the live demo (see docs/jepa-evaluation.md).
+    # encoder plus the fitted heads. Served by /predict only when LESNET_JEPA_VARIANT asks for one.
     JEPA_RELEASE = 'v5.0.0'
     JEPA_SMALL_RELEASE = 'v5.1.0'      # small is re-released on its own when only its heads change
     JEPA_URLS = {
@@ -36,7 +36,8 @@ class ModelConfig(object):
     # sleeps, is built with LESNET_CHECK_AT set to the address of the server that does the checking.
     CHECK_AT = os.environ.get('LESNET_CHECK_AT', '')
 
-    # What the website's checker (lesnet/spot.py) adds to the small JEPA encoder: scoring lines and cut-offs fitted on
-    # phone photos. The accuracy figures shown in static/app/app.js belong to this version.
-    SPOT_VERSION = 'spot-1'
-    SPOT_URL = f'https://github.com/Thomasbehan/LesNet/releases/download/v5.2.0/lesnet-{SPOT_VERSION}.tar.gz'
+    # LesNet's own network (lesnet/spot.py): the website's checker, /predict and the phone app all use it. The accuracy
+    # figures shown in static/app/app.js belong to this version.
+    SPOT_VERSION = 'spot-2'
+    SPOT_FILES = ('heads.json', 'model.onnx', 'model.onnx.data')
+    SPOT_URL = f'https://github.com/Thomasbehan/LesNet/releases/download/v5.3.0/lesnet-{SPOT_VERSION}.tar.gz'

@@ -1,8 +1,8 @@
-"""Rewrite the encoder in steps that a phone's AI chip knows, without changing its answers.
+"""Rewrite the model in steps that a phone's AI chip knows, without changing its answers.
 
-Android's neural networks interface has no layer normalisation, no error function and nothing with five dimensions.
-Left alone, those cut the encoder into 49 pieces, and the photo travels between chip and processor for each one. They
-are written out here in plain steps, so that the whole encoder can stay on the chip.
+Android's neural networks interface has no layer normalisation, no error function, no sum along a direction and nothing
+with five dimensions. Left alone, those cut the model into more than forty pieces, and the photo travels between chip
+and processor for each one. They are written out here in plain steps, so that the whole model can stay on the chip.
 """
 import numpy as np
 from onnx import helper, numpy_helper
@@ -58,8 +58,14 @@ def _split_heads(do, x, tokens, heads, width, outs):
         do('Transpose', do('Reshape', part, shape), to=out, perm=[0, 2, 1, 3])
 
 
+def _turn(do, x, width, out):
+    """Swap neighbours and flip the sign of each first one: how a patch's place is turned into its queries and keys."""
+    swap = do.number([i ^ 1 for i in range(width)], np.int64)
+    do('Mul', do('Gather', x, swap, axis=3), do.number([-1.0, 1.0] * (width // 2)), to=out)
+
+
 def plain(model):
-    """Replace every step the interface lacks in an ONNX model of a vision transformer, in place."""
+    """Replace every step the interface lacks in an ONNX model of the network, in place."""
     graph = model.graph
     maker = {name: node for node in graph.node for name in node.output}
     users = {}
@@ -86,15 +92,36 @@ def plain(model):
             gone |= {n.output[0] for n in (divide, *chain[:-1])}
         elif node.op_type == 'Transpose' and [*node.attribute[0].ints] == [2, 0, 3, 1, 4]:
             table = maker[node.input[0]]                               # batch, tokens, 3, heads, width
-            sizes = [int(numpy_helper.to_array(values[name])[0]) for name in maker[table.input[1]].input[1:]]
+            _, tokens, three, heads, width = numpy_helper.to_array(values[table.input[1]]).tolist()
             cuts = users[node.output[0]]
             squeezes = [users[cut.output[0]][0] for cut in cuts]
             order = [int(numpy_helper.to_array(values[cut.input[1]])[0]) for cut in cuts]
-            if order != [0, 1, 2] or {n.op_type for n in squeezes} != {'Squeeze'} or sizes[1] != 3:
+            if order != [0, 1, 2] or {n.op_type for n in squeezes} != {'Squeeze'} or three != 3:
                 raise ValueError(f'{node.name} is not an attention split this script knows')
-            _split_heads(do, table.input[0], sizes[0], sizes[2], sizes[3], [n.output[0] for n in squeezes])
+            _split_heads(do, table.input[0], tokens, heads, width, [n.output[0] for n in squeezes])
             instead[squeezes[0].output[0]] = do.nodes
             gone |= {n.output[0] for n in (table, node, *cuts, *squeezes[1:])}
+        elif node.op_type == 'Neg':
+            odd, (lift,) = maker[node.input[0]], users[node.output[0]]
+            (pair,) = users[lift.output[0]]
+            (join,) = users[pair.output[0]]
+            other = maker[pair.input[1]]
+            even = maker[other.input[0]]
+            kinds = [n.op_type for n in (odd, lift, pair, join, other, even)]
+            if (kinds != ['Slice', 'Unsqueeze', 'Concat', 'Reshape', 'Unsqueeze', 'Slice']
+                    or odd.input[0] != even.input[0]):
+                raise ValueError(f'{node.name} is not a turn this script knows')
+            width = int(numpy_helper.to_array(values[join.input[1]])[-1])
+            _turn(do, odd.input[0], width, join.output[0])
+            instead[join.output[0]] = do.nodes
+            gone |= {n.output[0] for n in (odd, node, lift, pair, other, even)}
+        elif node.op_type == 'ReduceSum':
+            along = numpy_helper.to_array(values[node.input[1]]).tolist()
+            size = {d.name: d for d in graph.output}['where'].type.tensor_type.shape.dim[1].dim_value
+            if along != [1]:
+                raise ValueError(f'{node.name} is not a sum over the patches')
+            do('Mul', do('ReduceMean', *node.input, keepdims=1), do.number(float(size)), to=node.output[0])
+            instead[node.output[0]] = do.nodes
     nodes = []
     for node in graph.node:
         if node.output[0] not in gone:

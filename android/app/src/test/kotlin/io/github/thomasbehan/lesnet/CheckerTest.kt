@@ -20,13 +20,13 @@ class CheckerTest {
     private val samples = File("src/test/resources/samples")
     private val env = OrtEnvironment.getEnvironment()
 
-    private fun encoder(name: String): OrtSession {
+    private fun network(name: String): OrtSession {
         val home = Files.createTempDirectory("lesnet").toFile().apply { deleteOnExit() }
         val half = File(model, "weights.bin").readBytes()
         val wide = ByteBuffer.allocate(half.size * 2)
         Weights.unpack(half, File(model, "whole.bin").readBytes(), wide)
-        File(home, "encoder_fp32.onnx.data").apply { deleteOnExit() }.writeBytes(wide.array())
-        val graph = File(home, "encoder.onnx").apply { deleteOnExit() }
+        File(home, "model.onnx.data").apply { deleteOnExit() }.writeBytes(wide.array())
+        val graph = File(home, "model.onnx").apply { deleteOnExit() }
         File(model, name).copyTo(graph)
         return OrtSession.SessionOptions().use { it.setIntraOpNumThreads(2); env.createSession(graph.path, it) }
     }
@@ -34,18 +34,16 @@ class CheckerTest {
     private fun list(a: JSONArray) = List(a.length()) { a.getDouble(it) }
 
     @Test
-    fun answersMatchTheWebsite() = compare("encoder.onnx")
+    fun answersMatchTheWebsite() = compare("model.onnx")
 
     @Test
-    fun answersMatchInTheStepsForAiChips() = compare("encoder-npu.onnx")
+    fun answersMatchInTheStepsForAiChips() = compare("model-npu.onnx")
 
     private fun compare(name: String) {
         val want = JSONObject(File(samples, "answers.json").readText())
-        encoder(name).use { session ->
+        network(name).use { session ->
             val checker = Checker(JSONObject(File(model, "heads.json").readText())) { x ->
-                OnnxTensor.createTensor(env, FloatBuffer.wrap(x), longArrayOf(1, 3, 224, 224)).use { t ->
-                    session.run(mapOf("image" to t)).use { r -> FloatArray(256 * 384).also { (r[0] as OnnxTensor).floatBuffer.get(it) } }
-                }
+                OnnxTensor.createTensor(env, FloatBuffer.wrap(x), longArrayOf(1, 3, 256, 256)).use { t -> session.run(mapOf("image" to t)).use(Brain::reading) }
             }
             assertTrue(want.length() >= 8)
             for (photo in want.keys()) {
@@ -57,7 +55,7 @@ class CheckerTest {
                 for (k in listOf("dx", "id", "focus")) list(w.getJSONArray(k)).zip(list(g.getJSONArray(k))).forEach { (a, b) -> assertEquals("$photo $k", a, b, 0.1) }
                 assertEquals(w.getJSONArray("focus").length(), g.getJSONArray("focus").length())
             }
-            assertEquals(setOf("gen", "mel", "dx", "same", "screen"), checker.rules.keys().asSequence().toSet())
+            assertEquals(setOf("version", "gen", "mel", "dx", "same", "screen"), checker.rules.keys().asSequence().toSet())
         }
     }
 

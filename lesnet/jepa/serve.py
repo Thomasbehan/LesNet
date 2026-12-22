@@ -8,7 +8,6 @@ lesion-gate are FIT on the SAME ONNX embeddings that are served, so train == ser
 """
 import json
 from collections import Counter
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -111,12 +110,6 @@ class OnnxEncoder:
     def _run(self, batch_arr):
         tokens = self.session.run(None, {self.input_name: batch_arr.astype(np.float32)})[0]
         return tokens.mean(axis=1)                               # (B, D)
-
-
-@lru_cache(maxsize=1)
-def shared_encoder(artifacts_dir):
-    """One copy of the encoder for /predict and the website's checker: a second would not fit beside it in 512 MB."""
-    return OnnxEncoder(artifacts_dir, threads=1)
 
 
 class TorchEncoder:
@@ -368,7 +361,7 @@ class JEPADemoPredictor:
             self.mal_refer, self.mal_urgent = float(head['mal_refer']), float(head['mal_urgent'])
         else:
             self.mal_coef = None
-        self.encoder = shared_encoder(str(artifacts_dir))
+        self.encoder = OnnxEncoder(artifacts_dir, threads=1)
         self.bundle = {'label_maps': {'fine_vocabulary': {
             name: i for i, name in enumerate(self.meta['classes'])}}}
         ood_path = artifacts_dir / OOD_FILE
