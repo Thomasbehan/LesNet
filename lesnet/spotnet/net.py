@@ -1,7 +1,7 @@
 """The network: an open image encoder, retrained end to end, under a readout built for skin spots.
 
-own skin    Every person's skin and every camera has its own colour. The network finds the plain skin in the photo and
-            judges the spot by its difference from it, not only by how it looks.
+comparison  Each patch is judged by how it looks and by its difference from a second summary of the photo. That summary
+            was meant to be plain skin. Trained, it leans towards the spot itself (docs/own-model.md).
 evidence    The answer is a weighted sum of what each patch of the photo says. The map shown to the user is that sum
             taken apart, so it is the reason for the answer and not a picture drawn afterwards.
 depth       Fine texture lives in early layers and meaning in late ones. The readout sees both.
@@ -32,14 +32,14 @@ class SpotNet(nn.Module):
             nn.init.zeros_(m.weight)
             nn.init.zeros_(m.bias)
         self.norm = nn.LayerNorm(d)
-        self.look = nn.Sequential(nn.Linear(d, 128), nn.Tanh(), nn.Linear(128, 2))        # the spot, and plain skin
+        self.look = nn.Sequential(nn.Linear(d, 128), nn.Tanh(), nn.Linear(128, 2))        # answer, and comparison
         self.say = nn.Sequential(nn.Linear(2 * d, d), nn.GELU(), nn.Dropout(.2), nn.Linear(d, len(LEAVES)))
         for name in ('mean', 'std'):
             value = torch.tensor(self.trunk.pretrained_cfg[name]).view(1, 3, 1, 1)
             self.register_buffer(name, value, persistent=False)
 
     def parts(self, image):
-        """What each patch says, how much it counts for the spot and for plain skin, and the photo in one row."""
+        """What each patch says, how much it counts for the answer and for the comparison, and the photo in one row."""
         last, taps = self.trunk.forward_intermediates((image - self.mean) / self.std, indices=self.taps,
                                                       output_fmt='NLC', norm=False)
         t = last[:, self.trunk.num_prefix_tokens:]
@@ -47,8 +47,8 @@ class SpotNet(nn.Module):
             t = t + mix(norm(early))
         t = self.norm(t)
         where = self.look(t).softmax(1)
-        plain = (where[..., 1:] * t).sum(1, keepdim=True)
-        return self.say(torch.cat([t, t - plain], -1)), where, t.mean(1)
+        second = (where[..., 1:] * t).sum(1, keepdim=True)
+        return self.say(torch.cat([t, t - second], -1)), where, t.mean(1)
 
     def forward(self, image):
         """Photos as numbers from 0 to 1 in; one score per condition out."""
