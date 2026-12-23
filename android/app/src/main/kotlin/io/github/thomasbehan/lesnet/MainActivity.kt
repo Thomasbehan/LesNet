@@ -2,6 +2,7 @@ package io.github.thomasbehan.lesnet
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -59,6 +60,9 @@ class MainActivity : ComponentActivity() {
 
     private var remind: ((Boolean) -> Unit)? = null
     private val askNotices = registerForActivityResult(ActivityResultContracts.RequestPermission()) { remind?.invoke(Reminders.allowed(this)); remind = null }
+
+    private var unlock: ((Boolean) -> Unit)? = null
+    private val askUnlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { unlock?.invoke(it.resultCode == RESULT_OK); unlock = null }
 
     private var picked: ValueCallback<Array<Uri>>? = null
     private val pickPhotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { give(it) }
@@ -182,6 +186,16 @@ class MainActivity : ComponentActivity() {
             "/print" -> runOnUiThread {                                  // Android's own print screen, which can also save a PDF
                 val name = ask.getString("name")
                 getSystemService(PrintManager::class.java).print(name, web.createPrintDocumentAdapter(name), PrintAttributes.Builder().build())
+                say(200, null)
+            }
+            "/unlock" -> runOnUiThread {                                 // the phone's own screen lock: fingerprint, face, pattern or PIN
+                val tell = { ok: Any -> say(200, JSONObject().put("ok", ok)) }
+                @Suppress("DEPRECATION")                                 // the newer way asks for one more permission and starts at Android 11
+                val sheet = getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent(getString(R.string.locked), null)
+                if (sheet == null) tell(JSONObject.NULL) else { unlock = { ok -> tell(ok) }; askUnlock.launch(sheet) }
+            }
+            "/private" -> {                                              // no picture of the spots in the list of recent apps
+                if (Build.VERSION.SDK_INT >= 33) runOnUiThread { setRecentsScreenshotEnabled(!ask.optBoolean("on")) }
                 say(200, null)
             }
             "/bright" -> runOnUiThread {                                 // the front camera has no lamp: the screen lights the skin

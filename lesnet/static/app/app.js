@@ -8,7 +8,7 @@ const phone = !!window.lesnetPhone; if (phone) {
   let n = 0; const open = new Map(), text = (b) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
   const ask = (path, more) => new Promise((ok, no) => { open.set(++n, { ok, no }); lesnetPhone.postMessage(JSON.stringify({ id: n, path, ...more })); });
   lesnetPhone.onmessage = ({ data }) => { const d = JSON.parse(data), p = open.get(d.id); open.delete(d.id); if (p) d.status === 200 ? p.ok(d.body) : p.no(new Error("phone " + d.status)); };
-  window.askPhone = (path, rgb) => ask(path, rgb && { photo: text(rgb) }); window.lesnetSave = async (name, file) => ask("/save", { name, text: await file.text() }); window.lesnetBright = (on) => ask("/bright", { on }).catch(() => {}); window.lesnetPrint = (name) => ask("/print", { name }); window.lesnetRemind = (times, may) => ask("/remind", { times, may }).then((r) => r.on, () => false);
+  window.askPhone = (path, rgb) => ask(path, rgb && { photo: text(rgb) }); window.lesnetSave = async (name, file) => ask("/save", { name, text: await file.text() }); window.lesnetBright = (on) => ask("/bright", { on }).catch(() => {}); window.lesnetPrint = (name) => ask("/print", { name }); window.lesnetUnlock = () => ask("/unlock").then((r) => r.ok); window.lesnetPrivate = (on) => ask("/private", { on }).catch(() => {}); window.lesnetRemind = (times, may) => ask("/remind", { times, may }).then((r) => r.on, () => false);
 }
 const CHECKER = phone ? "phone" : TAG.dataset.check || location.origin;       // the server that scores a photo; it keeps nothing
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -214,17 +214,17 @@ const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onlo
 // ------------------------------------------------------------------ home
 const SAMPLES = { dark: ["Dark patch", 2], pink: ["Pink bump", 3], mole: ["Purple mole", 3] };
 async function home() {
-  fresh(); const now = ++visit, all = target ? [] : (await store.all("spots")).sort((a, b) => left(a) - left(b)).slice(0, 2); if (now !== visit) return;
+  if (lock.shut) target = null; fresh(); const now = ++visit, all = target ? [] : (await store.all("spots")).sort((a, b) => left(a) - left(b)).slice(0, 2); if (now !== visit) return;
   screen(`${LENS}<p class="cap" id="cap"></p>`, `<h1>${target ? `${esc(target.name)}, again` : "Look closer"}</h1><p class="muted">${target ? "Line it up with last time's photo." : "Scan a spot. Know what to do next."}</p>
     <div class="row"><button class="btn go" id="live">${camIcon}<span>Scan a spot</span></button><button class="btn" id="files">Photos</button></div>
     <p class="ready fine"><i></i><span id="ready"></span><span id="get"></span></p><div id="how"></div>
     ${target ? '<button class="link" id="stop">Check a different spot</button>' : ""}
-    ${all.length ? `<section>${all.map(card).join("")}</section>` : ""}
+    ${all.length ? `<section>${lock.shut ? `<button class="due" id="mine" style="--tone:transparent"><i class="pad">${PADLOCK}</i><span><strong>My spots</strong><span class="fine">${all.some((s) => left(s) <= 0) ? "Something is due another look" : "Locked"}</span></span><em></em></button>` : all.map(card).join("")}</section>` : ""}
     <div class="tries"><span class="fine">Try a sample</span>${Object.entries(SAMPLES).map(([k, v]) => `<button data-s="${k}" aria-label="Try a sample: ${v[0]}"><img src="${HERE}sample-${k}-1.jpg${VER}" alt=""></button>`).join("")}</div>`, { cls: "home" });
   $("#live").onclick = () => { $("#eye").classList.add("open"); startScan(); }; $("#files").onclick = () => $("#pick").click(); if (target) $("#stop").onclick = () => { target = null; home(); };
   $$("[data-spot]").forEach((b) => b.onclick = () => spot(b.dataset.spot));
   $$("[data-s]").forEach((b) => b.onclick = async () => { const k = b.dataset.s; for (let i = 1; i <= SAMPLES[k][1]; i++) await addImage(await loadImg(`${HERE}sample-${k}-${i}.jpg${VER}`)); check.sample = true; analyse(); });
-  offer(); const lens = new Lens($("#eye")); lens.idle(true); let on = true; const told = (t) => { if (on && $("#ready")) $("#ready").textContent = t; };
+  if ($("#mine")) $("#mine").onclick = () => spots(); offer(); const lens = new Lens($("#eye")); lens.idle(true); let on = true; const told = (t) => { if (on && $("#ready")) $("#ready").textContent = t; };
   const ready = () => { if (on) lens.setup(1); }; leave = () => { on = false; };
   told(phone ? "Photos never leave this phone" : "Photos are checked, never kept"); engine.ready ? ready() : engine.load().then(ready, () => {});   // wakes the checker while the visitor lines up a photo
   try {
@@ -549,6 +549,7 @@ const card = (s) => `<button class="due" data-spot="${s.id}" style="--tone:var(-
 const pack = (c, level) => ({ t: Date.now(), img: c.shots[0].photo.toDataURL("image/jpeg", 0.86), derm: toCanvas(c.shots[0].d.view, S).toDataURL("image/jpeg", 0.86), level, dx: c.done.dx.slice(0, 3), signs: [...c.signs], id: c.shots[0].r.id, by: c.done.model, area: findSpot(pixels(c.shots[0].photo, 0, 0, S, S, 128), 128)?.core || null });
 
 async function saveNew(c, level) {
+  if (lock.shut) return locked(() => saveNew(c, level));
   const people = await store.all("people"); let side = "front", pos = null, pid = people[0]?.id || "new", every = 30;
   screen(`<div class="bodies" id="map" style="cursor:crosshair;bottom:88px"></div><p class="cap" id="cap"><b>Tap where it is</b></p><button class="chip flip" id="flip">Turn</button>`,
     `<h1>Track it</h1><div class="chips" id="who" role="group" aria-label="Whose spot is it?" style="margin-top:18px">${[...people, { id: "new", name: people.length ? "Someone new" : "New person" }].map((p) => `<button class="chip" data-p="${p.id}" aria-pressed="${p.id === pid}">${esc(p.name)}</button>`).join("")}</div>
@@ -577,22 +578,64 @@ const told = (yes) => { if (yes && $("#bell")) { $("#told").textContent = " This
 document.addEventListener("visibilitychange", async () => { if (!document.hidden) told(await remind()); });      // back in the app, perhaps from the phone's settings
 const save = (f, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); };
 
+// ------------------------------------------------------------------ the lock on My spots
+const lock = new LesNetLock(window.lesnetUnlock || null), hush = () => window.lesnetPrivate?.(lock.on);
+const PADLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.500" width="14" height="10" rx="3"/><path d="M8 10.500V7.500a4 4 0 018 0v3"/></svg>';
+const codeField = (id, label) => `<input class="field" id="${id}" type="password" inputmode="numeric" autocomplete="off" maxlength="32" placeholder="${label}" aria-label="${label}" style="margin-top:12px">`;
+const shake = (e) => { move(e, [0, -9, 8, -5, 3, 0].map((v) => ({ transform: `translateX(${v}px)` })), { duration: 380 }); e.focus(); };
+const enter = (q, b) => { $(q).onkeydown = (e) => { if (e.key === "Enter") $(b).click(); }; };
+// next: the screen that was asked for, shown once the right person is here
+function locked(next) {
+  const code = lock.way === "code", say = (t) => { const m = $("#msg"); if (m) m.textContent = t; }, go = async (how) => { let yes = false; try { yes = await how(); } catch (_) {} if (yes) next(); return yes; };
+  screen(`<div class="bodies veil">${figure("front")}${figure("back")}</div>`, `<h1>Locked</h1><p class="muted">${code ? "Your passcode opens My spots." : "This phone's own lock opens My spots."}</p>${code ? codeField("code", "Passcode") : ""}
+    <div class="row"><button class="btn go" id="open">Unlock</button>${lock.touch ? '<button class="btn" id="touch">Fingerprint or face</button>' : ""}</div><p id="msg" role="alert" style="color:var(--soon);margin-top:12px"></p>
+    <div id="lost"><button class="link">Can't open it?</button></div>`, { tab: "spots" });
+  if (!code) $("#open").onclick = () => go(() => lock.tryPhone());
+  else { enter("#code", "#open"); $("#open").onclick = async (e) => {
+    const f = $("#code"), s = lock.waiting(); if (s) return say(`Too many tries. Wait ${s < 90 ? s + " seconds" : Math.ceil(s / 60) + " minutes"}.`); if (!f.value) return shake(f);
+    e.target.disabled = true; const yes = await go(() => lock.tryCode(f.value)); if (yes || !f.isConnected) return; e.target.disabled = false; f.value = ""; shake(f); say("That isn't the passcode."); }; }
+  if (lock.touch) { const t = () => go(() => lock.tryTouch()); $("#touch").onclick = t; t(); } else if (!code) go(() => lock.tryPhone());      // asks at once
+  $("#lost button").onclick = () => {
+    $("#lost").innerHTML = '<div class="flag"><strong>There is no other way in</strong>Erasing the spots on this device also removes the lock. If you made a backup, you can restore it afterwards.</div><button class="link">Erase my spots</button>'; let sure = false;
+    $("#lost button").onclick = async (e) => { if (!sure) { sure = true; e.target.textContent = "Erase every photo and date for good?"; return; } for (const t of ["spots", "people"]) for (const v of await store.all(t)) await store.del(t, v.id); lock.forget(); hush(); remind(); spots(); };
+  };
+}
+async function setLock() {
+  const r = await lock.usePhone().catch(() => false); if (r) { hush(); return spots("Locked with this phone's own lock."); } if (r === false) return;
+  screen(`<div class="bodies veil">${figure("front")}${figure("back")}</div>`, `<h1>Lock My spots</h1><p class="muted">Keeps out anyone who picks up this device. Nobody can reset it, so don't forget it.</p>${codeField("one", "New passcode, 4 or more digits")}${codeField("two", "The same again")}<p id="msg" role="alert" style="color:var(--soon);margin-top:12px"></p>`, { flow: true, tab: "spots", acts: '<button class="btn go" id="ok">Lock</button><button class="btn" id="back">Back</button>' });
+  $("#back").onclick = () => spots(); enter("#one", "#ok"); enter("#two", "#ok");
+  $("#ok").onclick = async (e) => {
+    const [a, b] = [$("#one"), $("#two")]; if (a.value.length < 4) { $("#msg").textContent = "Use 4 or more digits."; return shake(a); } if (a.value !== b.value) { $("#msg").textContent = "The two don't match."; b.value = ""; return shake(b); }
+    e.target.disabled = true; await lock.useCode(a.value); hush(); spots("Locked. It opens with your passcode.");
+  };
+}
+// Out of sight for a minute, it locks again and anything private on the screen goes.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return lock.away(); if (!lock.back()) return; const paper = $("#report"); if (paper) $("#shut").click();
+  if ($("[aria-current=page]", nav)?.dataset.go === "spots" && !check?.shots.length) spots(); else if (view.className === "home") home();
+});
+
 let whose = null;
-async function spots() {
+async function spots(news = "") {
+  if (lock.shut) return locked(() => spots());
   const [folk, all] = await Promise.all([store.all("people"), store.all("spots")]), people = folk.filter((p) => all.some((s) => s.person === p.id)), who = people.find((p) => p.id === whose) || people[0], mine = who ? all.filter((s) => s.person === who.id).sort((a, b) => left(a) - left(b)) : [];
   const dot = (side) => mine.filter((s) => s.pos && s.side === side).map((s) => mark(+s.pos[0], +s.pos[1], DOT[s.checks.at(-1).level], s.id)).join("");
   screen(`<div class="bodies">${figure("front", dot("front"))}${figure("back", dot("back"))}</div>`, who ? `<h1>My spots</h1>${store.ok ? "" : '<div class="flag"><strong>Not being kept</strong>This browser is blocking storage.</div>'}
     ${people.length > 1 ? `<div class="chips" role="group" aria-label="Whose spots" style="margin-top:14px">${people.map((p) => `<button class="chip" data-who="${p.id}" aria-pressed="${p === who}">${esc(p.name)}</button>`).join("")}</div>` : `<p class="muted">${esc(who.name)}</p>`}
     <div class="spots" style="margin-top:18px">${mine.map(card).join("")}</div>
-    <div class="row"><button class="btn go" id="doc">Summary for a doctor</button></div><div class="row" style="margin-top:10px"><button class="btn" id="out">Back up</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device. ${phone ? "Remove the app" : "Clear your browser"} and they're gone.</p>`
+    <div class="row"><button class="btn go" id="doc">Summary for a doctor</button></div><div class="row" style="margin-top:10px"><button class="btn" id="out">Back up</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device. ${phone ? "Remove the app" : "Clear your browser"} and they're gone.</p><div class="ends"><button class="link" id="lock">${lock.on ? "Turn off the lock" : "Lock My spots"}</button><button class="link" id="touch" hidden>Use a fingerprint or face too</button></div>`
     : `<h1>Watch for change</h1><p class="muted">Pin a spot to the body. Check it again next month. Slide between the two.</p><div class="row"><button class="btn go" id="first">${camIcon}Check a spot</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device.</p>`, { tab: "spots" });
   $$("[data-spot]").forEach((b) => b.onclick = () => spot(b.dataset.spot)); $$("[data-who]").forEach((b) => b.onclick = () => { whose = b.dataset.who; spots(); }); if ($("#first")) $("#first").onclick = home;
-  if (who) $("#doc").onclick = () => report(who.name, mine);
+  if (who) {
+    $("#doc").onclick = () => report(who.name, mine); if (news) $("#msg").textContent = news; $("#lock").onclick = () => { if (!lock.on) return setLock(); lock.off(); hush(); spots("The lock is off."); };
+    if (lock.way === "code" && !lock.touch) LesNetLock.canTouch().then((can) => { const b = $("#touch"); if (!can || !b) return; b.hidden = false; b.onclick = async () => { try { if (await lock.addTouch()) spots("Your fingerprint or face opens it too."); } catch (_) {} }; });
+  }
   if ($("#out")) $("#out").onclick = async () => { const f = new Blob([JSON.stringify({ lesnet: 1, people, spots: all })], { type: "application/json" }), n = `lesnet-spots-${new Date().toLocaleDateString("en-CA")}.json`; try { if (window.lesnetSave) await window.lesnetSave(n, f); else save(f, n); $("#msg").textContent = "Backed up. It holds your photos, so keep it private."; } catch (_) { $("#msg").textContent = "The backup wasn't saved. You can try again."; } };
   $("#in").onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.onchange = async () => { try { const j = JSON.parse(await i.files[0].text()), okImg = (u) => /^data:image\/jpeg;base64,[\w+/=]+$/.test(u), okId = (v) => /^\w+$/.test(v); if (j.lesnet !== 1) throw 0; for (const p of j.people) if (okId(p.id)) await store.put("people", { id: p.id, name: String(p.name) }); for (const s of j.spots) if (okId(s.id) && okId(s.person) && s.checks.length && s.checks.every((k) => okImg(k.img) && okImg(k.derm) && VERDICT[k.level] && k.dx.every((q) => DX[q.label]))) await store.put("spots", { ...s, name: String(s.name), every: +s.every || 30, side: s.side === "back" ? "back" : "front", pos: Array.isArray(s.pos) ? s.pos.map(Number) : null }); remind(); await spots(); $("#msg").textContent = "Restored to this device."; } catch (_) { $("#msg").textContent = "That file isn't a LesNet backup."; } }; i.click(); };
 }
 
 async function spot(id) {
+  if (lock.shut) return locked(() => spot(id));
   const s = (await store.all("spots")).find((q) => q.id === id); if (!s) return spots(); const n = s.checks.length, last = s.checks[n - 1], p = (await store.all("people")).find((q) => q.id === s.person); let a = 0, derm = false, on = await remind(); whose = s.person;
   screen(`${LENS}<p class="cap ${n > 1 ? "ends" : ""}" id="cap" style="bottom:102px"></p><div class="layers" style="bottom:46px"><button class="chip" id="skin">Enhanced</button></div>`,
     `<h1>${esc(s.name)}</h1><p class="muted">${esc(p?.name || "")}. ${due(s)}.<span id="told">${on ? " This phone will remind you." : ""}</span></p>${n > 1 ? '<div class="flag"><strong id="delta"></strong>Only if both were taken from the same distance.</div>' : ""}
@@ -652,5 +695,5 @@ $$("[data-go]").forEach((b) => b.onclick = () => { target = null; ({ home, spots
 window.lesnetBack = () => { if ($("#report")) $("#shut").click(); else if (!$("#scan").hidden) $("#scan-x").click(); else if (document.body.dataset.flow || $("[aria-current=page]", nav)?.dataset.go !== "home") $("#quit").click(); else return false; return true; };   // the phone's back button
 $("#pick").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) addFiles(f); }; $("#shoot").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) addFiles(f); };
 addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => { e.preventDefault(); const f = [...(e.dataTransfer?.files || [])]; if (f.length) { if (check.done) fresh(); addFiles(f); } });
-home(); remind();
+home(); remind(); hush();
 }

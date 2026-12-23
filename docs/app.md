@@ -78,6 +78,11 @@ object can be refused before you take the photo. Nothing is sent before you open
 sample. The page's Content-Security-Policy only allows connections back to this site, so the browser itself stops a
 photo going anywhere else. As with any website, the host sees the visitor's network address.
 
+**The lock.** My spots can be locked. The Android app uses the phone's own screen lock. The website uses a passcode, and
+then a fingerprint or face if the device has one. It shuts again after a minute out of sight, and reminders keep working.
+It keeps out someone who picks up an unlocked phone. The photos aren't encrypted, so it wouldn't stop an expert with a
+copy of the browser's files. A forgotten passcode can't be reset; erasing the spots is the only way past it.
+
 ## How good it is
 
 The app runs LesNet's own network. How it was built, tested and compared is in [own-model.md](own-model.md).
@@ -179,6 +184,7 @@ the app and installing it again. An iPhone version needs a Mac and an Apple deve
 | Where | What |
 |---|---|
 | `lesnet/static/app/app.js` | screens, scanner, tracker, motion |
+| `lesnet/static/app/lock.js` | the lock on My spots |
 | `lesnet/static/app/report.js` | the summary for a doctor, as a page and as text |
 | `lesnet/static/app/remind.js` | when each spot is due another look, and the calendar file that says so |
 | `lesnet/static/app/camera.js` | the camera: which lens, focus, light, sharpness, and the last second of frames |
