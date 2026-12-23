@@ -65,7 +65,7 @@ spot_require = [
 
 setup(
     name='lesnet',
-    version='5.3.0',
+    version='5.4.0',
     description='LesNet',
     long_description=README + '\n\n' + CHANGES,
     classifiers=[
