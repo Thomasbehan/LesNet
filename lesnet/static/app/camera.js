@@ -46,10 +46,13 @@
   // that where the edges are, less what is found where there are none, works for any subject and contrast. Grain is
   // known by fading four times over at each halving, and is taken off. Zoomed grain fades more slowly, so a second,
   // coarser pair of sizes has to agree. Without both, a badly blurred photo passes for a sharp one.
+  const edges = (coarse) => coarse.map((q, i) => [q, i]).sort((a, b) => b[0] - a[0]).slice(0, coarse.length / 5 | 0);
   function clarity(fine, coarse, grain) {
-    const at = coarse.map((q, i) => [q, i]).sort((a, b) => b[0] - a[0]).slice(0, coarse.length / 5 | 0), a = quiet(fine), b = quiet(coarse), n = grain / 2;
+    const at = edges(coarse), a = quiet(fine), b = quiet(coarse), n = grain / 2;
     let p = 0, q = 0; for (const [, i] of at) { p += (fine[i] - a) / at.length; q += (coarse[i] - b) / at.length; } return q > 0 ? Math.max(0, Math.min(2, (p - n) / (q + n + 1e-6))) : 0;
   }
+  // How strong the fine detail is at those edges. All that's left in a very blurred view is grain, and that is faint.
+  const strength = (fine, coarse) => edges(coarse).reduce((s, [, i], _, all) => s + fine[i] / all.length, -quiet(fine));
   // px: S x S RGBA. clear: sharpness at the size the model sees. fine: the same one size up, to tell good from best.
   function study(px, S) {
     const n = 128, k = S / n, small = new Uint8ClampedArray(n * n * 4), dim = new Float32Array(n * n); let mean = 0, hot = 0;
@@ -63,12 +66,15 @@
     const e = []; for (; w >= 32; w >>= 1) { e.push(detail(l, w)); if (w > 32) l = half(l, w); }
     const grain = Math.max(0, Math.min(...e[0]) - quiet(e[1])) * 4 / 3, last = e.length - 1, pair = (i) => clarity(e[i], e[i + 1], grain / 4 ** i);
     let spread = 0; for (const v of dim) spread += (v - mean) ** 2 / (n * n);
-    return { small, dim, mean, hot, spread: Math.sqrt(spread), clear: Math.min(pair(last - 2), 0.8 * pair(last - 1)), fine: last > 2 ? pair(0) : 0 };
+    return { small, dim, mean, hot, spread: Math.sqrt(spread), clear: Math.min(pair(last - 2), 0.8 * pair(last - 1)), fine: last > 2 ? pair(0) : 0, bite: strength(e[0], e[1]) };
   }
   const SHARP = 0.27, BLURRED = 0.17;                                   // from 110 clinic photos blurred on purpose, with and without grain: see tests/test_app_camera.py
+  // In focus: 1 or more. Of the same 110 photos, 85% pass when sharp, 10% when a little soft and none when plainly blurred. SHARP by
+  // itself passed 37% of the little soft ones, because it only looks at coarse detail.
+  const crisp = (f) => Math.min(f.clear / 0.22, f.fine / 0.16, f.bite / 18), keen = (f) => f.clear + f.fine * 0.5;
   const lit = (m) => m < 55 ? m / 90 : m < 75 ? 0.85 : 1;
   const grade = (f) => Math.min(1, f.clear / SHARP) * lit(f.mean) * (1 - Math.min(0.7, f.hot * 5));
-  const worth = (f) => (f.clear + f.fine * 0.5) * (0.4 + 0.6 * (f.still ?? 1)) * lit(f.mean) * (1 - Math.min(0.7, f.hot * 5));
+  const worth = (f) => keen(f) * (0.4 + 0.6 * (f.still ?? 1)) * lit(f.mean) * (1 - Math.min(0.7, f.hot * 5));
   // The ordinary photo wins unless another is clearly better: the network has not been tested on the same spot lit both ways.
   const choose = (plain, ...others) => others.filter(Boolean).reduce((a, b) => grade(b) > grade(a) + (a === plain ? 0.15 : 0) ? b : a, plain);
 
@@ -88,16 +94,16 @@
   const MIDDLE = { pointsOfInterest: [{ x: 0.5, y: 0.5 }] };
   const kept = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
   class Eye {
-    constructor(video) { this.video = video; this.facing = "back"; this.list = []; this.caps = {}; this.stream = this.track = null; this.id = null; this.held = this.nearest = false; this.turn = 0; }
+    constructor(video) { this.video = video; this.facing = "back"; this.list = []; this.caps = {}; this.stream = this.track = null; this.id = null; this.held = this.nearest = this.parked = false; this.turn = 0; }
     get media() { return navigator.mediaDevices; }
     async names(facing) { try { return lenses(await this.media.enumerateDevices(), facing); } catch (_) { return []; } }
     ask(video) { return this.media.getUserMedia({ video: { ...video, ...SIZE }, audio: false }); }
-    close() { this.turn++; this.stream?.getTracks().forEach((t) => t.stop()); this.stream = this.track = null; this.caps = {}; this.held = this.nearest = false; this.video.srcObject = null; }
+    close() { this.turn++; this.stream?.getTracks().forEach((t) => t.stop()); this.stream = this.track = null; this.caps = {}; this.held = this.nearest = this.parked = false; this.video.srcObject = null; }
 
     // id: a lens the person chose. Otherwise the one that worked last time, or the main one.
     async open(facing = "back", id = null) {
       this.close(); const turn = this.turn, mode = { facingMode: { ideal: facing === "front" ? "user" : "environment" } }, exact = (d) => this.ask({ deviceId: { exact: d } });
-      let list = await this.names(facing); const last = kept.get("lesnet-lens-" + facing), known = (d) => list.some((q) => q.deviceId && q.deviceId === d), numbered = () => list.length > 0 && list.every((d) => number(d) !== null);
+      let list = await this.names(facing); const label = kept.get("lesnet-lens-name-" + facing), last = (label && list.find((q) => q.label === label)?.deviceId) || kept.get("lesnet-lens-" + facing), known = (d) => list.some((q) => q.deviceId && q.deviceId === d), numbered = () => list.length > 0 && list.every((d) => number(d) !== null);
       const first = id || (known(last) ? last : numbered() ? list[0].deviceId : null); let s = null;
       if (first) try { s = await exact(first); } catch (_) {}
       s ||= await this.ask(mode); if (turn !== this.turn) { s.getTracks().forEach((t) => t.stop()); return false; }
@@ -111,7 +117,7 @@
         if (d === list.at(-1) && was) { await swap(was); caps = await this.ready(s); }
       }
       if (turn !== this.turn) { s.getTracks().forEach((t) => t.stop()); return false; }
-      this.facing = facing; this.stream = s; this.track = s.getVideoTracks()[0]; this.caps = caps; this.list = list; this.id = has() || null;
+      this.facing = facing; this.stream = s; this.track = s.getVideoTracks()[0]; this.caps = caps; this.list = list; this.id = has() || null; if (!id && numbered()) this.remember();      // so the search above happens once, not at every scan
       this.video.srcObject = s; await this.video.play().catch(() => {}); await this.settle(); return true;
     }
     async ready(s) {                                                    // older Chromes on Android learn what a camera can do a moment after opening it
@@ -121,25 +127,28 @@
     }
     // Each group of settings is taken or left as a whole, so what a phone may refuse goes in a group of its own.
     async set(...groups) { try { await this.track?.applyConstraints({ advanced: groups }); return !!this.track; } catch (_) { return false; } }
+    // Just under 2: at 2 many phones change to their telephoto lens by themselves, which can't focus this close, and back again.
     async settle() {                                                    // zoom first: changing it makes Android forget the focus point
-      this.zoom = this.caps.zoom?.max > 1 ? Math.min(2, this.caps.zoom.max) : 1; if (this.zoom > 1) await this.set({ zoom: this.zoom });
+      this.zoom = this.caps.zoom?.max > 1 ? Math.min(1.8, this.caps.zoom.max) : 1; if (this.zoom > 1) await this.set({ zoom: this.zoom });
       await this.relax();
     }
     // Follow whatever is in the middle. The point is given as the middle because phones disagree on which way up it is.
-    async relax() { this.held = this.nearest = false; if (focuses(this.caps)) await this.set({ focusMode: this.caps.focusMode.includes("continuous") ? "continuous" : "single-shot" }, MIDDLE); }
+    async relax() { this.held = this.nearest = this.parked = false; if (focuses(this.caps)) await this.set({ focusMode: this.caps.focusMode.includes("continuous") ? "continuous" : "single-shot" }, MIDDLE); }
+    // Ask the phone to focus once more. Afterwards the lens stays where it is (parked) until relax() lets it follow again.
+    async nudge() { if (!this.canFocus) return false; await this.relax(); if (this.caps.focusMode.includes("single-shot")) { await this.set({ focusMode: "single-shot" }, MIDDLE); this.parked = true; } await wait(500); return true; }
     get canFocus() { return !!focuses(this.caps); }
     get canSweep() { return !!this.caps.focusMode?.includes?.("manual") && this.caps.focusDistance?.min > 0 && focuses(this.caps) !== false; }
     // Focus again, now. Where the phone allows it, step the lens through close range and stop where the spot is sharpest:
     // pale, even skin often gives a phone's own autofocus nothing to hold on to. look() returns the sharpness it sees.
     async refocus(look) {
       const turn = this.turn;
-      if (!this.canSweep) { if (!this.canFocus) return false; if (this.caps.focusMode.includes("single-shot")) await this.set({ focusMode: "single-shot" }, MIDDLE); else await this.relax(); await wait(350); return true; }
+      if (!this.canSweep) return this.nudge();
       const near = 1 / this.caps.focusDistance.min, far = Math.min(2.5, near / 2), n = 6, step = (near - far) / (n - 1) / 2; let best = null;
       const go = async (d) => { if (turn !== this.turn || d <= 0 || d > near) return; await this.set({ focusMode: "manual", focusDistance: 1 / d }); await wait(130); const v = await look(); if (!best || v > best.v) best = { v, d }; };
       if (this.held) for (const d of [this.held, this.held - step, this.held + step]) await go(d);       // it was sharp a moment ago: the hand has only moved a little
       else for (let i = 0; i < n; i++) await go(near + (far - near) * i / (n - 1));
       const d = best?.d; for (const q of [d + step, d - step, ...(this.held ? [d - 2 * step] : [])]) if (!this.held || Math.abs(q - this.held) > step * 1.5) await go(q);
-      if (turn !== this.turn || !best) return false; await this.set({ focusMode: "manual", focusDistance: 1 / best.d }); this.held = best.d; this.nearest = best.d > near - step / 2; return true;
+      if (turn !== this.turn || !best) return false; await this.set({ focusMode: "manual", focusDistance: 1 / best.d }); this.held = best.d; this.parked = true; this.nearest = best.d > near - step / 2; return true;
     }
     get hasLight() { return !!this.caps.torch; }
     light(on) { return this.hasLight ? this.set({ torch: !!on }) : Promise.resolve(false); }
@@ -147,8 +156,11 @@
     dim(on) { return this.set({ exposureCompensation: on ? -1 : 0 }); }
     next() { const i = this.list.findIndex((d) => d.deviceId === this.id); return this.list.length > 1 ? this.list[(i + 1) % this.list.length].deviceId : null; }
     get which() { return Math.max(0, this.list.findIndex((d) => d.deviceId === this.id)) + 1; }
-    remember() { if (this.id) kept.set("lesnet-lens-" + this.facing, this.id); }
+    remember() { if (!this.id) return; kept.set("lesnet-lens-" + this.facing, this.id); const d = this.list.find((q) => q.deviceId === this.id); if (number(d || {}) !== null) kept.set("lesnet-lens-name-" + this.facing, d.label); }
+    // The back cameras are compared with each other once per phone, and only where they have numbers: an iPhone picks its own.
+    get compared() { return this.facing !== "back" || this.list.length < 2 || this.list.some((d) => number(d) === null) || !!kept.get("lesnet-compared"); }
+    settled() { kept.set("lesnet-compared", "1"); this.remember(); }
   }
 
-  g.LesNetCamera = { lenses, reach, study, grade, choose, Memory, Eye, SHARP, BLURRED };
+  g.LesNetCamera = { lenses, reach, study, grade, choose, crisp, keen, Memory, Eye, SHARP, BLURRED };
 })(typeof self === "undefined" ? globalThis : self);

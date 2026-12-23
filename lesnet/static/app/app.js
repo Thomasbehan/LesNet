@@ -250,18 +250,18 @@ async function scanner(eye) {
   const box = $("#scan"), v = $("#cam"), hud = $("#hud"), x = hud.getContext("2d"), say = $("#say"), done = $("#scan-done"), lamp = $("#lamp"), which = $("#which"), flip = $("#flip"), talk = $("#voice"), memory = new C.Memory();
   box.hidden = false; document.body.style.overflow = "hidden";
   const ghost = target ? await loadImg(target.checks.at(-1).img).catch(() => null) : null, born = performance.now(), clamp = (n, a, b) => Math.max(a, Math.min(b, n));
-  let alive = true, busy = false, turning = false, focusing = false, good = 0, off = 0, prev = null, peak = 0, kind = null, looking = false, lastLook = 0, rest = performance.now() + 500, m = [0, 0, 0], shown = [0, 0, 0], flash = 0, sweep = null, arrow = null, lock = null, held = 0, screens = 0, ring = 0;
-  let soft = 0, again = 0, tries = 0, swapped = false, said = 0, least = 0.16, nearer = 0, hands = 0, sized = 0, gone = 0, touch = null, lightOn = false, dim = 0;
+  let alive = true, busy = false, turning = false, focusing = false, good = 0, off = 0, prev = null, kind = null, looking = false, lastLook = 0, rest = performance.now() + 500, m = [0, 0, 0], shown = [0, 0, 0], flash = 0, sweep = null, arrow = null, lock = null, held = 0, screens = 0, ring = 0, ice = null;
+  let soft = 0, again = 0, tries = 0, top = 0, sure = 0, refused = 0, big = false, said = 0, least = 0.16, nearer = 0, hands = 0, sized = 0, gone = 0, touch = null, lightOn = false, dim = 0;
 
   // ---- what the lens looks at. The app zooms and centres by itself, so the phone can stay far enough away to focus:
   // most can't focus nearer than 10 to 15 cm, where a mole is only a speck without zoom.
-  const aim = { z: 1, x: 0.5, y: 0.5 }, goal = { z: 1, x: 0.5, y: 0.5 }, home = { x: 0.5, y: 0.5 };        // zoom, and the point of the picture shown in the middle of the lens
+  const aim = { z: 1, x: 0.5, y: 0.5 }, goal = { z: 1, x: 0.5, y: 0.5 }, base = { x: 0.5, y: 0.5 };        // zoom, and the point of the picture shown in the middle of the lens
   const geo = () => { const w = box.clientWidth, h = box.clientHeight, r = Math.min(w * 0.36, h * 0.25), vw = v.videoWidth || 1, vh = v.videoHeight || 1, k = Math.max(w / vw, h / vh); return { w, h, r, cx: w / 2, cy: h * 0.49, vw, vh, k, side: 2 * r / (k * aim.z) }; };
   const most = (g) => Math.max(1, 2 * g.r / g.k / 280);                  // beyond this the lens would hold less detail than the model looks at
   const cover = (g, p) => { p.z = clamp(p.z, 1, most(g)); const w = g.k * p.z * g.vw, h = g.k * p.z * g.vh; p.x = clamp(p.x, g.cx / w, 1 - (g.w - g.cx) / w); p.y = clamp(p.y, g.cy / h, 1 - (g.h - g.cy) / h); };      // the picture always fills the screen
   const first = (g) => clamp(2 / eye.zoom, 1, most(g));
-  const start = (now) => { const g = geo(); goal.z = first(g); goal.x = 0.5; goal.y = 0.5 + (g.cy - g.h / 2) / (g.k * g.vh); cover(g, goal); Object.assign(home, { x: goal.x, y: goal.y }); if (now) Object.assign(aim, goal); };
-  const follow = (g, dx, dy) => { const far = g.r / (g.k * first(g)); goal.x = clamp(aim.x + dx * g.side / g.vw, home.x - far / g.vw, home.x + far / g.vw); goal.y = clamp(aim.y + dy * g.side / g.vh, home.y - far / g.vh, home.y + far / g.vh); cover(g, goal); };      // only what the person pointed at, not the next mark along
+  const start = (now) => { const g = geo(); goal.z = first(g); goal.x = 0.5; goal.y = 0.5 + (g.cy - g.h / 2) / (g.k * g.vh); cover(g, goal); Object.assign(base, { x: goal.x, y: goal.y }); if (now) Object.assign(aim, goal); };
+  const follow = (g, dx, dy) => { const far = g.r / (g.k * first(g)); goal.x = clamp(aim.x + dx * g.side / g.vw, base.x - far / g.vw, base.x + far / g.vw); goal.y = clamp(aim.y + dy * g.side / g.vh, base.y - far / g.vh, base.y + far / g.vh); cover(g, goal); };      // only what the person pointed at, not the next mark along
   const mirror = () => eye.facing === "front";
   const place = (g) => {                                                  // laid out whole: trimmed to the screen, the picture would show its cut edge when moved
     const z = aim.z, W = `${g.vw * g.k}px`, H = `${g.vh * g.k}px`, X = g.cx - z * aim.x * g.vw * g.k, Y = g.cy - z * aim.y * g.vh * g.k; if (v.style.width !== W || v.style.height !== H) { v.style.width = W; v.style.height = H; }
@@ -293,31 +293,46 @@ async function scanner(eye) {
   talk.hidden = !window.speechSynthesis; const vo = () => talk.setAttribute("aria-pressed", voice.on); vo(); talk.onclick = () => { voice.on = !voice.on; voice.last = ""; voice.at = -1e4; try { localStorage.setItem("lesnet-voice", voice.on ? "1" : "0"); } catch (_) {} vo(); voice.on ? voice.say("I'll guide you. " + say.innerText.split("\n")[0]) : speechSynthesis.cancel(); };
 
   // ---- changing camera
-  function begin() { goal.set = 0; memory.clear(); prev = lock = arrow = null; good = off = peak = soft = tries = 0; kind = null; rest = performance.now() + 400; start(true); buttons(); if (mode === "on") light(true); eye.track.onended = () => { if (alive && !turning) change(eye.facing); }; }
+  function begin() { goal.set = 0; memory.clear(); prev = lock = arrow = null; good = off = top = soft = tries = sure = 0; kind = null; rest = performance.now() + 400; start(true); buttons(); if (mode === "on") light(true); eye.track.onended = () => { if (alive && !turning) change(eye.facing); }; }
   async function change(facing, id = null) {
-    if (turning) return; turning = true; await light(false);
+    if (turning) return; turning = true; freeze(); await light(false);
     try { await eye.open(facing, id); } catch (_) { try { await eye.open("back"); } catch (_) { if (alive) { stop(); noCamera(); } return; } } finally { turning = false; }
-    if (!alive) return eye.close(); begin();
+    if (!alive) return eye.close(); begin(); thaw();
   }
-  flip.onclick = () => { swapped = false; change(mirror() ? "back" : "front"); };
-  which.onclick = async () => { swapped = true; await change(eye.facing, eye.next()); eye.remember(); };
+  // The last picture stays up while cameras change, so the screen never goes black.
+  function freeze() { if (ice || !v.videoWidth) return; ice = canvas(2); ice.width = v.videoWidth; ice.height = v.videoHeight; ice.getContext("2d").drawImage(v, 0, 0); ice.style.cssText = v.style.cssText + ";inset:auto;left:0;top:0;transform-origin:0 0"; v.after(ice); }
+  function thaw() { const i = ice; ice = null; if (i) (move(i, [{ opacity: 1 }, { opacity: 0 }], { duration: 260 })?.finished || Promise.resolve()).finally(() => i.remove()); }
+  flip.onclick = () => { change(mirror() ? "back" : "front"); };
+  which.onclick = async () => { await change(eye.facing, eye.next()); eye.settled(); };      // the person's own choice stands
   Promise.all([eye.names("back"), eye.names("front")]).then(([a, b]) => { flip.hidden = !a.length || !b.length; });
   const back = () => { if (document.visibilityState !== "visible" || !alive) return; if (eye.track?.readyState === "live") v.play().catch(() => {}); else change(eye.facing); }; document.addEventListener("visibilitychange", back);
 
-  const stop = () => { alive = false; light(false); eye.close(); box.hidden = true; box.classList.remove("glow"); v.removeAttribute("style"); document.body.style.overflow = ""; document.removeEventListener("visibilitychange", back); window.speechSynthesis?.cancel(); };
+  const stop = () => { alive = false; ice?.remove(); ice = null; light(false); eye.close(); box.hidden = true; box.classList.remove("glow"); v.removeAttribute("style"); document.body.style.overflow = ""; document.removeEventListener("visibilitychange", back); window.speechSynthesis?.cancel(); };
   $("#scan-x").onclick = () => { stop(); check.shots.length ? review() : home(); };
   done.hidden = true; done.onclick = () => { stop(); analyse(); };
-  $("#snap").onclick = () => take();
+  $("#snap").onclick = () => take(true);
 
-  // ---- focus. Autofocus runs by itself; this helps when it settles on the wrong distance, and after a tap.
-  async function refocus() {
-    if (focusing || turning) return; focusing = true; tries++; tell("Focusing", "Keep it there"); const look = async () => alive ? read().clear : 0;
-    await eye.refocus(look).catch(() => {}); focusing = false; again = performance.now() + (eye.held ? 500 : 2500); soft = 0;
+  // ---- focus. The phone follows the spot by itself, and nothing here gets in its way while that works. Only after nearly two seconds of
+  // blur is it asked to focus again, then the lens is stepped through close range. A lens left at one distance is let go as soon as it blurs.
+  const seek = async (f) => { if (focusing || turning) return; focusing = true; tell("Focusing", "Keep it there"); await f().catch(() => {}); focusing = false; soft = 0; again = performance.now() + 1500; };
+  const refocus = () => seek(() => eye.refocus(async () => alive ? C.keen(read()) : 0));
+  async function help() {
+    tries++; if (tries > 2 && !eye.compared) return compare(); if (tries === 2 && eye.canSweep) return refocus(); if (eye.canFocus) return seek(() => eye.nudge()); again = performance.now() + 1500;
   }
-  async function another() {                                              // still blurred: see whether a different lens does better, once
-    swapped = true; const was = eye.id, before = peak, to = eye.next(); if (!to || mirror()) return;
-    tell("Trying another lens"); await change("back", to); const t = performance.now(); let best = 0; while (alive && performance.now() - t < 1500) { best = Math.max(best, read().clear); await wait(90); }
-    if (alive && best < Math.max(before * 1.2, C.SHARP * 0.8)) await change("back", was);
+  // ---- which camera. The app never changes it during a scan, but for this: when the main one can't get a spot sharp, every back camera is
+  // tried on that spot, once, and the best is kept from then on. The picture is frozen meanwhile.
+  async function judge() {                                                // how sharp this camera gets with the spot at its usual size in the lens
+    if (eye.caps.focusDistance?.min > 0.3) return 0;                      // a telephoto: it can't focus this close
+    const t = performance.now(), long = eye.canFocus ? 1600 : 800; let best = 0, clean = 0; prev = null; memory.clear(); start(true);
+    while (alive && performance.now() - t < long) {
+      if (v.videoWidth) { const g = geo(), f = read(), p = findSpot(f.small, 128), size = p ? 2 * Math.sqrt(p.area / Math.PI) : 0; if (p) { const z = aim.z; if (size < 0.3 || size > 0.62) { goal.z = aim.z * 0.44 / size; follow(g, p.x, p.y); Object.assign(aim, goal); } if (Math.abs(aim.z / z - 1) < 0.03) { best = Math.max(best, C.keen(f) * Math.min(1, size / 0.3)); clean = C.crisp(f) >= 1 ? clean + 1 : 0; if (clean > 3) break; } } }
+      await wait(70);
+    } return best;
+  }
+  async function compare() {
+    if (turning) return; turning = true; freeze(); tell("Choosing your best camera", "Just this once. Keep it there"); const main = eye.id, own = top, lamp = lightOn; let pick = main, best = own * 1.25;      // the main one has just had its chance, and stays unless another is clearly better
+    for (const { deviceId: d } of eye.list.filter((q) => q.deviceId !== main).slice(0, 3)) { try { await eye.open("back", d); if (!alive) return eye.close(); if (lamp) await eye.light(true); const n = await judge(); if (n > best) { best = n; pick = d; } } catch (_) {} if (!alive) return eye.close(); }
+    turning = false; if (pick !== eye.id || !eye.track) await change("back", pick); else { begin(); thaw(); } if (alive) eye.settled(); again = performance.now() + 3000;
   }
   const pts = new Map(); let gap = 0, pinched = false; const span = () => { const [a, b] = [...pts.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   hud.onpointerdown = (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); hud.setPointerCapture?.(e.pointerId); pinched = pts.size > 1; if (pinched) gap = span(); };
@@ -325,17 +340,23 @@ async function scanner(eye) {
   hud.onpointercancel = (e) => { pts.delete(e.pointerId); };
   hud.onpointerup = (e) => {
     const p = pts.get(e.pointerId); pts.delete(e.pointerId); if (!p || pinched || busy) { if (!pts.size) pinched = false; return; }
-    const g = geo(), X = mirror() ? g.w - p[0] : p[0]; goal.x = aim.x + (X - g.cx) / (g.k * aim.z * g.vw); goal.y = aim.y + (p[1] - g.cy) / (g.k * aim.z * g.vh); cover(g, goal); Object.assign(home, { x: goal.x, y: goal.y });
-    touch = { x: p[0], y: p[1], t: performance.now() }; hands = performance.now() + 900; memory.clear(); if (eye.canFocus) refocus(); else { tell("Moved to that spot", "Blurred? Move back a little"); rest = performance.now() + 1500; }
+    const g = geo(), X = mirror() ? g.w - p[0] : p[0]; goal.x = aim.x + (X - g.cx) / (g.k * aim.z * g.vw); goal.y = aim.y + (p[1] - g.cy) / (g.k * aim.z * g.vh); cover(g, goal); Object.assign(base, { x: goal.x, y: goal.y });
+    touch = { x: p[0], y: p[1], t: performance.now() }; hands = performance.now() + 900; memory.clear(); top = 0; if (eye.canFocus) seek(() => eye.nudge()); else { tell("Moved to that spot", "Blurred? Move back a little"); rest = performance.now() + 1500; }
   };
 
   // ---- the photo. It is already in memory when the button is pressed: the sharpest of the last second.
   const photo = (f) => { const t = toCanvas(f.px, S), c = canvas(M), k = c.getContext("2d"); k.imageSmoothingQuality = "high"; k.drawImage(t, 0, 0, M, M); return { frames: memory.like(f).map((q) => q.px), side: Math.round(f.side), px: k.getImageData(0, 0, M, M).data, photo: t, way: f.way }; };
-  async function take() {
-    if (busy || turning || !v.videoWidth) return; busy = true; const now = flash = performance.now(), n = check.shots.length + 1; navigator.vibrate?.(30);
-    tell(n === 1 ? "Got it. New angle" : n === 2 ? "One more?" : "That's all I need", n === 1 ? "Or check this one now" : n === 2 ? "Or check these now" : "");
+  async function take(pressed) {
+    if (busy || turning || !v.videoWidth) return; busy = true; let now = performance.now(); read(); let f = memory.best(now + 50);
+    if (!pressed && C.crisp(f) < 1) { busy = false; return; }
+    if (C.crisp(f) < 0.8) {                                               // pressed while blurred: the phone gets a moment to focus
+      tell("Focusing", "Keep it there"); if (eye.parked) eye.relax(); const t = now; while (alive && performance.now() - t < 900 && C.crisp(read()) < 1) await wait(40); if (!alive) return;
+      now = performance.now(); f = memory.best(now + 50); if (C.crisp(f) < 0.5 && now - refused > 8000) { refused = now; rest = now + 2000; busy = false; navigator.vibrate?.([20, 60, 20]); return tell("Too blurred", "Move back a little, then tap again"); }      // a second press is taken at its word
+    }
+    flash = performance.now(); const n = check.shots.length + 1; navigator.vibrate?.(30);
+    tell(n < 3 ? "Got it" : "That's all I need", n < 3 ? "Check it now, or tap for another angle" : "");
     await new Promise(requestAnimationFrame); if (!alive) return;            // the answer to the press comes first, the work after
-    read(); const f = memory.best(now + 50), shot = { ...photo(f), wide: grab(S, 620) }; check.shots.push(shot); if (f.clear >= C.SHARP) eye.remember();
+    const shot = { ...photo(f), wide: grab(S, 620) }; check.shots.push(shot); if (C.crisp(f) >= 1) eye.remember();
     done.hidden = false; done.textContent = "Check"; done.setAttribute("aria-label", `Check ${n} ${n === 1 ? "scan" : "scans"}`);
     await more(shot, f); if (!alive) return; if (n >= 3) { await wait(250); if (!alive) return; stop(); return analyse(); }
     memory.clear(); prev = null; rest = performance.now() + 1500; good = 0; busy = false;
@@ -353,32 +374,36 @@ async function scanner(eye) {
   }
 
   async function coach() {
-    const now = performance.now(), g = geo(), f = read(), spot = findSpot(f.small, 128), size = spot ? 2 * Math.sqrt(spot.area / Math.PI) : 0, moving = travelling(g); peak = Math.max(peak * 0.995, f.clear);
-    const bright = f.mean < 60 ? f.mean / 90 : f.hot > 0.05 ? 0.5 : 1, focus = Math.min(1, 0.8 * f.clear / (tries > 1 ? clamp(peak * 0.9, C.SHARP * 0.75, C.SHARP) : C.SHARP)); m = [bright, focus, f.still]; arrow = null;
+    const now = performance.now(), g = geo(), f = read(), spot = findSpot(f.small, 128), size = spot ? 2 * Math.sqrt(spot.area / Math.PI) : 0, moving = travelling(g); top = Math.max(top * 0.997, f.still > 0.5 ? C.keen(f) : 0);
+    const bright = f.mean < 60 ? f.mean / 90 : f.hot > 0.05 ? 0.5 : 1, focus = Math.min(1, 0.8 * Math.min(C.crisp(f), C.keen(f) / (0.8 * top || 1))); m = [bright, focus, f.still]; arrow = null; if (spot) big = size > 0.6;
     if (f.mean < 50 && mode === "auto" && canLight() && !lightOn && ++dim > 4) { light(true); memory.clear(); rest = now + 400; }
     const vague = f.clear < C.BLURRED, real = spot && !vague && spot.area > 0.004 && kind !== "object" && kind !== "screen" && kind !== "bare";
-    if (real) { held = now; const at = { tx: aim.x * g.vw + spot.x * g.side, ty: aim.y * g.vh + spot.y * g.side, te: spot.edge.map((r) => r * g.side) }; lock = lock ? Object.assign(lock, at) : { x: at.tx, y: at.ty, e: at.te.map((r) => r * 1.9), ...at, a: 0 }; }      // in the picture's own pixels, so the outline stays on the spot while the view moves else if (now - held > 450) lock = null;
-    if (engine.ready && !looking && spot && !moving && now - lastLook > (kind === "spot" ? 8000 : 3500)) { looking = true; const wide = grab(S, 620); engine.call("analyse", pixels(toCanvas(f.px, S), 0, 0, S, S, M), M, wide.px, wide.side).then((r) => { screens = r.kind === "screen" ? screens + 1 : 0; if (r.kind !== "screen" || screens > 1) kind = r.kind; }).catch(() => {}).finally(() => { looking = false; lastLook = performance.now(); }); }
+    if (real) { held = now; const at = { tx: aim.x * g.vw + spot.x * g.side, ty: aim.y * g.vh + spot.y * g.side, te: spot.edge.map((r) => r * g.side) }; lock = lock ? Object.assign(lock, at) : { x: at.tx, y: at.ty, e: at.te.map((r) => r * 1.9), ...at, a: 0 }; } else if (now - held > 450) lock = null;      // in the picture's own pixels, so the outline stays on the spot while the view moves
+    if (engine.ready && !looking && spot && !vague && !moving && now - lastLook > (good > 1 && now - sure > 2500 ? 700 : kind === "spot" ? 8000 : 3500)) { looking = true; const wide = grab(S, 620); engine.call("analyse", pixels(toCanvas(f.px, S), 0, 0, S, S, M), M, wide.px, wide.side).then((r) => { screens = r.kind === "screen" ? screens + 1 : 0; if (r.kind !== "screen" || screens > 1) kind = r.kind; sure = r.kind === "spot" ? now : 0; }).catch(() => {}).finally(() => { looking = false; lastLook = performance.now(); }); }
     if (real && now > hands && !moving) {                                 // bring the spot to the middle, at about half the lens
       const far = Math.hypot(spot.x, spot.y), wrong = size < 0.3 || size > 0.62; sized = wrong || far > 0.08 ? sized + 1 : 0; gone = now;
-      if (sized > 1) { const was = { ...goal }; if (wrong) goal.z = aim.z * 0.44 / size; follow(g, spot.x, spot.y); sized = 0; if (Math.abs(goal.z / was.z - 1) > 0.05 || Math.hypot((goal.x - was.x) * g.vw, (goal.y - was.y) * g.vh) > g.side * 0.05) { memory.clear(); prev = null; } }
+      if (sized > 1) { const was = { ...goal }; if (wrong) goal.z = aim.z * 0.44 / size; follow(g, spot.x, spot.y); sized = 0; if (Math.abs(goal.z / was.z - 1) > 0.05 || Math.hypot((goal.x - was.x) * g.vw, (goal.y - was.y) * g.vh) > g.side * 0.05) { memory.clear(); prev = null; top = 0; } }
     } else if (!spot && now > hands && now - gone > 2500 && gone) { gone = 0; start(false); }
-    if (focus < 0.8 && f.still > 0.5 && bright > 0.6 && !moving) { soft ||= now; if (now - soft > (eye.held ? 250 : 600) && now > again) { if (tries > 3 && !swapped && eye.list.length > 1) another(); else if (eye.canFocus) { if (tries % 4 === 3) await eye.relax(); refocus(); } else tries++, again = now + 1200; } } else soft = 0;
-    const refocusing = !tries || (eye.held && !eye.nearest && tries < 3) ? ["Focusing", "Keep it there"] : ["Move back a little", `${away()}. I'll zoom in`];
+    if (focus >= 0.8) soft = tries = 0;
+    else if (f.still > 0.5 && bright > 0.6 && !moving) { soft ||= now; if (eye.parked ? now - soft > 400 : now - soft > 1800 && now > again) { if (eye.parked) { soft = 0; again = now + 1200; await eye.relax(); } else if (spot || tries < 2) help(); } } else soft = 0;
+    const refocusing = tries < 2 ? ["Focusing", "Keep it there"] : ["Move back a little", `${away()}. I'll zoom in`];
     if (now < rest || focusing || turning) return; let msg = null; const ax = spot ? spot.x * (mirror() ? -1 : 1) : 0;
     if (kind === "screen") msg = ["That looks like a screen", "Point at real skin"];
     else if (kind === "object") msg = ["I can't see skin yet", "Point the lens at the spot"];
     else if (bright < 0.75) msg = f.hot > 0.05 ? ["Too much glare", "Tilt a little"] : ["Too dark", canLight() && mode === "off" ? "Turn the light on" : "Find a brighter spot"];
     else if (spot && vague) msg = refocusing;
-    else if (!spot && kind === "spot") msg = ["Move back a little", "I need to see its edges"];
+    else if (!spot && big && kind === "spot") msg = ["Move back a little", "I need to see its edges"];
     else if (!spot || kind === "bare") msg = ["Put one spot in the lens", away()];
     else if (moving) return;
     else if (size < least) { nearer ||= now; if (now - nearer > 2500 || (f.clear < C.SHARP * 0.8 && now - nearer > 600)) least = 0.07; msg = ["Move a little closer"]; }      // a tiny spot: as close as this lens can go will do
     else if (spot.area > 0.62) msg = ["Move back a little", "I need to see its edges"];
     else if (Math.hypot(spot.x, spot.y) > 0.2) { arrow = Math.atan2(spot.y, ax); msg = [`Move ${Math.abs(ax) > Math.abs(spot.y) ? (ax > 0 ? "right" : "left") : spot.y > 0 ? "down" : "up"} a little`, "Bring it to the middle"]; }
-    else if (focus < 0.8) msg = refocusing;
+    else if (focus < 0.8) { if (soft && now - soft < 900) return void (good = Math.max(0, good - 1)); msg = refocusing; }      // a moment's blur isn't worth a word
     else if (f.still < 0.6) msg = ["Hold still"];
-    if (msg) { good = Math.max(0, good - 1); if (++off > 3) { good = 0; if (now - said > 700) { if (say.firstChild?.textContent !== msg[0]) said = now; tell(...msg); } } } else { off = 0; good++; tell("Locked on. Hold it there"); if (good >= 4) take(); }
+    if (msg) { good = Math.max(0, good - 1); if (++off > 3) { good = 0; if (!spot) sure = 0; if (now - said > 700) { if (say.firstChild?.textContent !== msg[0]) said = now; tell(...msg); } } }
+    else {      // the first photo is taken for the person, and only of a sharp, steady skin spot. After that they press
+      off = 0; good++; const skin = now - sure < 6000; if (check.shots.length) return good > 3 && tell("Ready", "Tap for another angle"); if (good > 5 && skin) return take(); tell(...(good > 25 && !skin ? ["It looks sharp", "Tap to take it"] : ["Locked on. Hold it there"]));
+    }
   }
   const R = rays(1.16, 0.13, 0.1);
   function draw() {

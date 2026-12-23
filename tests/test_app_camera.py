@@ -52,11 +52,20 @@ const phones = {
     const eye = new C.Eye(video()), again = new C.Eye(video());
     await eye.open(); const first = eye.id, sent = phone.open.sent, light = eye.hasLight, lenses = eye.list.length;
     await eye.open('back', eye.next() || undefined); eye.remember(); const chosen = eye.id;
-    await again.open(); await eye.open('front');
-    out[name] = { first, sent, light, lenses, chosen, again: again.id, front: eye.id };
+    await again.open(); await eye.open('front'); const front = eye.id;
+    const compared = again.compared; if (!compared) again.settled();
+    for (const l of phone.lenses) l.id += 'x';           // a browser may hand out new ids; the names stay
+    const later = new C.Eye(video()); await later.open();
+    out[name] = { first, sent, light, lenses, chosen, again: again.id, compared, front,
+      later: [later.id, later.compared] };
   }
+  phone = { lenses: [{ id: 'm', label: 'camera2 0, facing back', caps: main }] };
+  const modes = () => phone.open.sent.splice(0).map((q) => q.focusMode).filter(Boolean);
+  const eye = new C.Eye(video()); await eye.open();
+  const focus = { follows: [modes(), eye.parked] };
+  await eye.nudge(); focus.nudged = [modes(), eye.parked]; await eye.relax(); focus.after = [modes(), eye.parked];
   const reach = [{}, main, { focusDistance: { min: 0.2 } }].map(C.reach);
-  console.log(JSON.stringify({ ...out, reach }));
+  console.log(JSON.stringify({ ...out, reach, focus }));
 })();
 """
 PHOTOS = """
@@ -105,6 +114,7 @@ for (const [t, k] of [[0, 'sharp'], [900, 'out of focus'], [1000, 'sharp'], [110
 const best = m.best(1150).t, old = m.best(3000); m.add({ ...plain, t: 1200, still: 1 });
 console.log(JSON.stringify({ seen, SHARP: C.SHARP, BLURRED: C.BLURRED, best, old, kept: m.all.length,
   near: m.like(m.all[1]).map((q) => q.t), even: C.choose(plain, { ...lit, clear: plain.clear + 0.1 }) === plain,
+  crisp: Object.fromEntries(Object.entries({ ...seen, soft: look({ blur: 2.5 }) }).map(([k, f]) => [k, C.crisp(f)])),
   rescued: C.choose(seen.dark, lit) === lit, none: C.choose(plain, null, null) === plain }));
 """
 
@@ -134,7 +144,7 @@ def test_opens_the_lens_that_can_focus(phones, phone, lens):
 
 def test_focus_and_zoom_are_asked_for_only_where_the_phone_has_them(phones):
     assert {'focusMode': 'continuous'} in phones['samsung']['sent']
-    assert phones['iphone']['sent'] == [{'zoom': 2}]
+    assert phones['iphone']['sent'] == [{'zoom': 1.8}]        # at 2 many phones change lens by themselves, and back
     assert phones['laptop']['sent'] == [] and not phones['laptop']['light']
 
 
@@ -142,6 +152,17 @@ def test_the_lens_button_changes_lens_and_is_remembered(phones):
     assert phones['samsung']['lenses'] == 2                  # the front camera has a button of its own
     assert phones['samsung']['chosen'] == phones['samsung']['again'] == '2'
     assert phones['two webcams']['chosen'] == phones['two webcams']['again'] == 'x'
+
+
+def test_the_back_cameras_are_compared_once_and_only_where_they_have_numbers(phones):
+    assert not phones['samsung']['compared']
+    assert phones['samsung']['later'] == ['2x', True]        # never again, and still the same lens under its new id
+    assert phones['iphone']['compared'] and phones['two webcams']['compared'] and phones['laptop']['compared']
+
+
+def test_the_phone_keeps_following_the_spot_except_just_after_being_asked_to_focus(phones):
+    assert phones['focus'] == {'follows': [['continuous'], False],
+                               'nudged': [['continuous', 'single-shot'], True], 'after': [['continuous'], False]}
 
 
 def test_the_front_camera_opens(phones):
@@ -160,6 +181,12 @@ def test_a_sharp_photo_is_called_sharp(photos, name):
 @pytest.mark.parametrize('name', ['out of focus', 'out of focus, grainy', 'far out of focus, zoomed grain'])
 def test_grain_never_makes_a_blurred_photo_look_sharp(photos, name):
     assert photos['seen'][name]['clear'] < photos['BLURRED']
+
+
+def test_only_a_photo_in_focus_is_taken_by_itself(photos):
+    crisp = photos['crisp']
+    assert min(crisp['sharp'], crisp['sharp, grainy'], crisp['sharp, zoomed grain']) >= 1
+    assert crisp['soft'] < 1 and max(v for k, v in crisp.items() if 'out of focus' in k) < 0.5
 
 
 def test_the_photo_taken_is_the_best_of_the_last_second(photos):

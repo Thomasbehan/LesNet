@@ -46,21 +46,29 @@ needs the server.
 Every phone allows a web page something different, so the app asks for each thing only where the phone offers it.
 
 - **Lens.** Android browsers open the back camera with the highest number, which on many phones is a wide lens that
-  can't focus. The app opens the main one, moves on if that can't focus either, and remembers what worked. A button
-  changes lens, another turns to the front camera. On an iPhone the first choice is already right.
+  can't focus. The app opens the main one and stays on it. A browser is only sure of one camera at a time, so the app
+  can't watch them all at once. If the main one can't get a spot sharp after three tries, the app tries every back
+  camera on that spot, once, holding the picture still meanwhile, and keeps the best for good. A button changes lens,
+  another turns to the front camera. An iPhone chooses its own.
+- **Zoom.** The app asks for just under 2×. At 2× many phones change to their telephoto lens by themselves, which can't
+  focus this close, and then change back.
 - **Distance.** Most phones can't focus nearer than 10 to 15 cm. The app asks for that distance, zooms in by itself and
   centres the spot. Tap to focus on something else; pinch to zoom.
-- **Focus.** The phone's own autofocus runs first. If the picture stays soft, the app steps the lens through close range
-  and stops where the skin is sharpest. An iPhone gives a page no control of focus, so there it asks you to move.
-- **No wait.** The last second of frames is always in memory. The photo is the sharpest and steadiest of them, already
-  there when you press.
+- **Focus.** The phone's own autofocus follows the spot, and the app leaves it alone while that works. After two seconds
+  of blur it asks the phone to focus again, then steps the lens through close range and stops where the skin is
+  sharpest. As soon as that blurs, autofocus takes over again. An iPhone gives a page no control of focus, so there it
+  asks you to move.
+- **Photos taken for you.** Only the first, and only when the checker has just seen a skin spot and the picture has been
+  sharp and steady for six looks in a row. After that you press. The last second of frames is always in memory, so the
+  photo is the sharpest and steadiest of them, with no wait. Press while it's blurred and the app gives the phone up to
+  a second to focus, then asks you to move back. Press again and it takes the photo anyway.
 - **Light.** On Auto the app takes the same spot again with the light on, and once darker if there was glare. The
   ordinary photo is kept unless another is clearly better, because the network hasn't been tested on one spot lit both
   ways. In the dark the light comes on by itself. The front camera has none, so there the screen turns white.
-- **Sharpness.** Fine detail is compared with coarser detail, with camera grain taken off. On 110 clinic photos, with
-  and without added grain, the working limit turned away 98% of badly blurred copies. It also turned away 23% of the
-  photos as they came, some of them soft to begin with. So after two tries it loosens to a limit that 93% pass and 88%
-  of the blurred copies don't, and the button always takes the photo.
+- **Sharpness.** Fine detail is compared with coarser detail, with camera grain taken off, at two sizes, and has to be
+  stronger than grain alone. On 110 clinic photos, with and without added grain, 85% of the photos as they came pass.
+  So do 10% of copies blurred a little (2 pixels of 512) and none blurred 3 pixels or more. Before 23 December 2026 a
+  looser limit applied after two tries, and let through 72% and 25% of those.
 
 This was built and tested on simulated phones and Android's emulator. **It hasn't been measured on a range of real
 phones yet.**
