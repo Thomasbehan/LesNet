@@ -8,7 +8,7 @@ const phone = !!window.lesnetPhone; if (phone) {
   let n = 0; const open = new Map(), text = (b) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
   const ask = (path, more) => new Promise((ok, no) => { open.set(++n, { ok, no }); lesnetPhone.postMessage(JSON.stringify({ id: n, path, ...more })); });
   lesnetPhone.onmessage = ({ data }) => { const d = JSON.parse(data), p = open.get(d.id); open.delete(d.id); if (p) d.status === 200 ? p.ok(d.body) : p.no(new Error("phone " + d.status)); };
-  window.askPhone = (path, rgb) => ask(path, rgb && { photo: text(rgb) }); window.lesnetSave = async (name, file) => ask("/save", { name, text: await file.text() }); window.lesnetBright = (on) => ask("/bright", { on }).catch(() => {});
+  window.askPhone = (path, rgb) => ask(path, rgb && { photo: text(rgb) }); window.lesnetSave = async (name, file) => ask("/save", { name, text: await file.text() }); window.lesnetBright = (on) => ask("/bright", { on }).catch(() => {}); window.lesnetRemind = (times, may) => ask("/remind", { times, may }).then((r) => r.on, () => false);
 }
 const CHECKER = phone ? "phone" : TAG.dataset.check || location.origin;       // the server that scores a photo; it keeps nothing
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -547,12 +547,21 @@ async function saveNew(c, level) {
   $("#ok").onclick = async () => {
     if (pid === "new" && !pn.value.trim()) { $("#miss").textContent = "Whose spot is it?"; move(pn, [0, -9, 8, -5, 3, 0].map((v) => ({ transform: `translateX(${v}px)` })), { duration: 380 }); return pn.focus(); }
     if (pid === "new") { pid = uid(); await store.put("people", { id: pid, name: pn.value.trim() }); }
-    const s = { id: uid(), person: pid, name: name.value.trim() || "Unnamed spot", side, pos, every, checks: [pack(c, level)] }; await store.put("spots", s); target = null; whose = pid; spot(s.id);
+    const s = { id: uid(), person: pid, name: name.value.trim() || "Unnamed spot", side, pos, every, checks: [pack(c, level)] }; await store.put("spots", s); target = null; whose = pid; await remind("saved"); spot(s.id);
   };
 }
-async function addCheck(t, c, level) { t.checks.push(pack(c, level)); await store.put("spots", t); target = null; spot(t.id); }
-const left = (s) => Math.ceil((s.checks.at(-1).t + s.every * 864e5 - Date.now()) / 864e5);
+async function addCheck(t, c, level) { t.checks.push(pack(c, level)); await store.put("spots", t); target = null; await remind(); spot(t.id); }
+const { left, next, calendar } = window.LesNetReminders;
+// Tells the phone every date; it answers whether it may remind. may: "saved" lets it ask for permission once, "pressed" lets it insist.
+async function remind(may = "") {
+  const all = await store.all("spots"), late = all.filter((s) => left(s) <= 0).length; try { late ? navigator.setAppBadge?.(late).catch(() => {}) : navigator.clearAppBadge?.().catch(() => {}); } catch (_) {}
+  return window.lesnetRemind ? lesnetRemind(all.map((s) => +next(s)), may) : false;
+}
 const due = (s) => { const d = left(s); return d <= 0 ? "Due now" : d === 1 ? "Due tomorrow" : d < 45 ? `Look again in ${d} days` : `Look again in ${Math.round(d / 30)} months`; };
+
+const told = (yes) => { if (yes && $("#bell")) { $("#told").textContent = " This phone will remind you."; $("#bell").remove(); } };
+document.addEventListener("visibilitychange", async () => { if (!document.hidden) told(await remind()); });      // back in the app, perhaps from the phone's settings
+const save = (f, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); };
 
 let whose = null;
 async function spots() {
@@ -564,21 +573,27 @@ async function spots() {
     <div class="row"><button class="btn" id="out">Back up</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device. ${phone ? "Remove the app" : "Clear your browser"} and they're gone.</p>`
     : `<h1>Watch for change</h1><p class="muted">Pin a spot to the body. Check it again next month. Slide between the two.</p><div class="row"><button class="btn go" id="first">${camIcon}Check a spot</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device.</p>`, { tab: "spots" });
   $$("[data-spot]").forEach((b) => b.onclick = () => spot(b.dataset.spot)); $$("[data-who]").forEach((b) => b.onclick = () => { whose = b.dataset.who; spots(); }); if ($("#first")) $("#first").onclick = home;
-  if ($("#out")) $("#out").onclick = async () => { const f = new Blob([JSON.stringify({ lesnet: 1, people, spots: all })], { type: "application/json" }), n = `lesnet-spots-${new Date().toLocaleDateString("en-CA")}.json`; try { if (window.lesnetSave) await window.lesnetSave(n, f); else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = n; a.click(); } $("#msg").textContent = "Backed up. It holds your photos, so keep it private."; } catch (_) { $("#msg").textContent = "The backup wasn't saved. You can try again."; } };
-  $("#in").onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.onchange = async () => { try { const j = JSON.parse(await i.files[0].text()), okImg = (u) => /^data:image\/jpeg;base64,[\w+/=]+$/.test(u), okId = (v) => /^\w+$/.test(v); if (j.lesnet !== 1) throw 0; for (const p of j.people) if (okId(p.id)) await store.put("people", { id: p.id, name: String(p.name) }); for (const s of j.spots) if (okId(s.id) && okId(s.person) && s.checks.length && s.checks.every((k) => okImg(k.img) && okImg(k.derm) && VERDICT[k.level] && k.dx.every((q) => DX[q.label]))) await store.put("spots", { ...s, name: String(s.name), every: +s.every || 30, side: s.side === "back" ? "back" : "front", pos: Array.isArray(s.pos) ? s.pos.map(Number) : null }); await spots(); $("#msg").textContent = "Restored to this device."; } catch (_) { $("#msg").textContent = "That file isn't a LesNet backup."; } }; i.click(); };
+  if ($("#out")) $("#out").onclick = async () => { const f = new Blob([JSON.stringify({ lesnet: 1, people, spots: all })], { type: "application/json" }), n = `lesnet-spots-${new Date().toLocaleDateString("en-CA")}.json`; try { if (window.lesnetSave) await window.lesnetSave(n, f); else save(f, n); $("#msg").textContent = "Backed up. It holds your photos, so keep it private."; } catch (_) { $("#msg").textContent = "The backup wasn't saved. You can try again."; } };
+  $("#in").onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.onchange = async () => { try { const j = JSON.parse(await i.files[0].text()), okImg = (u) => /^data:image\/jpeg;base64,[\w+/=]+$/.test(u), okId = (v) => /^\w+$/.test(v); if (j.lesnet !== 1) throw 0; for (const p of j.people) if (okId(p.id)) await store.put("people", { id: p.id, name: String(p.name) }); for (const s of j.spots) if (okId(s.id) && okId(s.person) && s.checks.length && s.checks.every((k) => okImg(k.img) && okImg(k.derm) && VERDICT[k.level] && k.dx.every((q) => DX[q.label]))) await store.put("spots", { ...s, name: String(s.name), every: +s.every || 30, side: s.side === "back" ? "back" : "front", pos: Array.isArray(s.pos) ? s.pos.map(Number) : null }); remind(); await spots(); $("#msg").textContent = "Restored to this device."; } catch (_) { $("#msg").textContent = "That file isn't a LesNet backup."; } }; i.click(); };
 }
 
 async function spot(id) {
-  const s = (await store.all("spots")).find((q) => q.id === id); if (!s) return spots(); const n = s.checks.length, last = s.checks[n - 1], p = (await store.all("people")).find((q) => q.id === s.person); let a = 0, derm = false; whose = s.person;
+  const s = (await store.all("spots")).find((q) => q.id === id); if (!s) return spots(); const n = s.checks.length, last = s.checks[n - 1], p = (await store.all("people")).find((q) => q.id === s.person); let a = 0, derm = false, on = await remind(); whose = s.person;
   screen(`${LENS}<p class="cap ${n > 1 ? "ends" : ""}" id="cap" style="bottom:102px"></p><div class="layers" style="bottom:46px"><button class="chip" id="skin">Enhanced</button></div>`,
-    `<h1>${esc(s.name)}</h1><p class="muted">${esc(p?.name || "")}. ${due(s)}.</p>${n > 1 ? '<div class="flag"><strong id="delta"></strong>Only if both were taken from the same distance.</div>' : ""}
-    <div class="row"><button class="btn go" id="re">${camIcon}Check it again</button></div>
+    `<h1>${esc(s.name)}</h1><p class="muted">${esc(p?.name || "")}. ${due(s)}.<span id="told">${on ? " This phone will remind you." : ""}</span></p>${n > 1 ? '<div class="flag"><strong id="delta"></strong>Only if both were taken from the same distance.</div>' : ""}
+    <div class="row"><button class="btn go" id="re">${camIcon}Check again</button>${on ? "" : '<button class="btn" id="bell">Remind me</button>'}</div>
     <section><h2>Timeline</h2>${s.checks.map((k, i) => fold(`<span><span>${day(k.t)}</span><span style="color:var(--${k.level})">${VERDICT[k.level][0]}</span></span>`, `<p>Looked most like ${nice(k.dx[0].label).toLowerCase()}, ${Math.round(k.dx[0].p * 100)}%.${k.signs.length ? " You noted: " + SIGNS.filter((q) => k.signs.includes(q[0])).map((q) => q[2].toLowerCase()).join(", ") + "." : ""}</p>${n > 2 && i < n - 1 ? `<button class="link" data-a="${i}">Compare with the latest</button>` : ""}`)).reverse().join("")}</section>
     <button class="link" id="del" style="margin-top:14px">Delete this spot</button>`, { tab: "spots", big: true });
   const lens = new Lens($("#eye")); let turn = 0; const draw = async () => { const t = ++turn, k = derm ? "derm" : "img", A = toCanvas(pixels(await loadImg(s.checks[a][k]), 0, 0, S, S, S), S), B = toCanvas(pixels(await loadImg(last[k]), 0, 0, S, S, S), S); if (t !== turn || !lens.el.isConnected) return; n > 1 ? lens.compare(A, B, "Slide between the two dates") : lens.show(B, true); $("#cap").innerHTML = n > 1 ? `<span>${day(s.checks[a].t)}</span><span>${day(last.t)}</span>` : `<b>${day(last.t)}</b>`;
     if (n > 1) { const x = s.checks[a].area, y = last.area, w = x && y ? Math.sqrt(y / x) - 1 : null; $("#delta").textContent = w == null ? "Compare them by eye" : (Math.abs(w) < 0.12 ? "About the same width" : `About ${Math.round(Math.abs(w) * 100)}% ${w > 0 ? "wider" : "narrower"}`); } };
   draw(); $("#skin").onclick = (e) => { derm = !derm; e.target.textContent = derm ? "Photo" : "Enhanced"; draw(); }; $$("[data-a]").forEach((q) => q.onclick = () => { a = +q.dataset.a; draw(); scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); });
-  $("#re").onclick = () => { target = s; home(); }; let sure = false; $("#del").onclick = async (e) => { if (!sure) { sure = true; e.target.textContent = `Delete ${n} check${n > 1 ? "s" : ""} for good?`; return; } await store.del("spots", s.id); spots(); };
+  $("#re").onclick = () => { target = s; home(); }; let sure = false;
+  if (!on) $("#bell").onclick = async () => {
+    if (window.lesnetRemind) { return told(await remind("pressed")); }
+    const f = new File([calendar(s, location.origin + "/")], "lesnet-reminder.ics", { type: "text/calendar" });
+    if (navigator.standalone && navigator.canShare?.({ files: [f] })) return void navigator.share({ files: [f] }).catch(() => {});      // an iPhone's home screen app can't download
+    save(f, f.name); $("#told").textContent = " Open the file to put it in your calendar.";
+  }; $("#del").onclick = async (e) => { if (!sure) { sure = true; e.target.textContent = `Delete ${n} check${n > 1 ? "s" : ""} for good?`; return; } await store.del("spots", s.id); remind(); spots(); };
 }
 
 // ------------------------------------------------------------------ accuracy: measured, including where it is weak
@@ -622,5 +637,5 @@ $$("[data-go]").forEach((b) => b.onclick = () => { target = null; ({ home, spots
 window.lesnetBack = () => { if (!$("#scan").hidden) $("#scan-x").click(); else if (document.body.dataset.flow || $("[aria-current=page]", nav)?.dataset.go !== "home") $("#quit").click(); else return false; return true; };   // the phone's back button
 $("#pick").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) addFiles(f); }; $("#shoot").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) addFiles(f); };
 addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => { e.preventDefault(); const f = [...(e.dataTransfer?.files || [])]; if (f.length) { if (check.done) fresh(); addFiles(f); } });
-home();
+home(); remind();
 }

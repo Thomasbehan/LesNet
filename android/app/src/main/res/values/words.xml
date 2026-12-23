@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="update_webview">LesNet needs a newer version of Android System WebView. Please update it in the Play Store, then open LesNet again.</string>
+    <string name="reminders">Reminders</string>
+    <plurals name="due">
+        <item quantity="one">A spot is due another look</item>
+        <item quantity="other">%d spots are due another look</item>
+    </plurals>
+    <string name="compare">Compare it with last time.</string>
 </resources>

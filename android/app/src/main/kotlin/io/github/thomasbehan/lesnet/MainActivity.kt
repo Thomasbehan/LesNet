@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Base64
 import android.util.Log
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -52,6 +54,9 @@ class MainActivity : ComponentActivity() {
         camera?.let { if (yes) it.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else it.deny() }
         camera = null
     }
+
+    private var remind: ((Boolean) -> Unit)? = null
+    private val askNotices = registerForActivityResult(ActivityResultContracts.RequestPermission()) { remind?.invoke(Reminders.allowed(this)); remind = null }
 
     private var picked: ValueCallback<Array<Uri>>? = null
     private val pickPhotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { give(it) }
@@ -151,6 +156,25 @@ class MainActivity : ComponentActivity() {
                 } catch (e: Throwable) {                                 // the page explains and offers another try; the reason goes to the log
                     Log.e(Brain.TAG, "could not check", e)
                     say(if (e is IllegalArgumentException) 400 else 503, null)
+                }
+            }
+            "/remind" -> runOnUiThread {                                 // every date at once, so nothing here can fall out of step with the page
+                val times = ask.getJSONArray("times")
+                Reminders.plan(this, List(times.length()) { times.getLong(it) })
+                val tell = { on: Boolean -> say(200, JSONObject().put("on", on)) }
+                val pressed = ask.optString("may") == "pressed"          // the Remind me button; "saved" is the one time it asks by itself
+                val first = Build.VERSION.SDK_INT >= 33 && !Reminders.asked(this)
+                when {
+                    Reminders.allowed(this) || !(pressed || first && ask.optString("may") == "saved") -> tell(Reminders.allowed(this))
+                    first || Build.VERSION.SDK_INT >= 33 && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) -> {
+                        Reminders.asking(this)
+                        remind = tell
+                        askNotices.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    else -> {                                            // Android no longer lets the app ask, only the person can change it
+                        tell(false)
+                        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                    }
                 }
             }
             "/bright" -> runOnUiThread {                                 // the front camera has no lamp: the screen lights the skin

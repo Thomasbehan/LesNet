@@ -17,6 +17,9 @@ picture layer and keeps the tracker. The server does one thing: it scores a smal
    original photo.
 5. **Track.** Spots are pinned to a body map per person and compared date to date. They are stored in the
    browser's own database, with a backup file for moving or keeping them.
+6. **Come back.** The Android app sends a reminder at ten in the morning on the day a spot is due, and sets it again
+   after a restart. The website offers a calendar file, because reminding a phone reliably would need a server that keeps a
+   list of people. Neither says whose spot it is or where. The calendar file hasn't been tried on a real iPhone.
 
 It installs from the browser's menu. With no connection the page and the tracker still open; checking a new photo
 needs the server.
@@ -130,7 +133,8 @@ The demo runs on Render's free plan: a tenth of a processor, 512 MB, and it slee
 
 `android/` holds an app for Android 8 and later. It has the same screens as the website, but the phone scores the
 photo. The app has no permission to use the internet, so Android itself stops a photo leaving the phone, and it works
-with no signal. It asks for the camera and nothing else, and its data is left out of cloud backups.
+with no signal. It asks for the camera and, when the first spot is saved, for leave to send reminders. Its data is left
+out of cloud backups.
 
 - **Same answers.** The app runs the same model through ONNX Runtime. A unit test compares it with the website on the
   eight sample photos: the scores agree to within 0.001.
@@ -172,6 +176,7 @@ the app and installing it again. An iPhone version needs a Mac and an Apple deve
 | Where | What |
 |---|---|
 | `lesnet/static/app/app.js` | screens, scanner, tracker, motion |
+| `lesnet/static/app/remind.js` | when each spot is due another look, and the calendar file that says so |
 | `lesnet/static/app/camera.js` | the camera: which lens, focus, light, sharpness, and the last second of frames |
 | `lesnet/static/app/engine.js` | worker: asks the checker, combines photos, screen-grid check, Enhanced, Pigment, Blood |
 | `lesnet/static/app/sw.js` | instant start and offline page |
