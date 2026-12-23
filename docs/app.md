@@ -131,6 +131,10 @@ The app runs LesNet's own network. How it was built, tested and compared is in [
 | Clinic close-ups from a team it never learned from, MILK10k (3,835) | 98% | **88%** (373 melanomas) | 30% |
 | People it had never seen, from hospitals it learned from (1,998) | 98% | 98% (129 melanomas) | 33% |
 
+On a flagged spot the app lists what needs ruling out first, and only then what else it looks like. Listed by likeness
+alone, 56% of the 373 melanomas in the first row led with a harmless name such as "Common mole", and 44% did so while
+flagged. (`sort` in `report.js`; `test_app_report.py` holds it to this.)
+
 The first row is the one to believe for a new user. Missing 1 melanoma in 8 is why the calm result says it is not an
 all-clear, and flagging 7 harmless spots in 10 is why the warning says many harmless spots get it too. The named condition
 is right 54% of the time, and is in the top three 91% of the time.

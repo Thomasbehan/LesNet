@@ -89,6 +89,8 @@ straight lines on top, PE-Core Small reached 81.5% on cancer and 71.5% on melano
 - **One melanoma in eight is still missed**, and only 31% of them are named as melanoma first.
 - **Darker skin.** 387 of the photos show the two darkest skin types. That is too few to vouch for, and the test photos
   don't record skin type at all.
+- **Its first name can be falsely calming.** For 56% of the melanomas in the test the likeliest name was a harmless one.
+  Half of the melanomas it flagged were like that, so the app puts what needs ruling out first on every flagged spot.
 - **The right name comes first 54% of the time**, and is in the top three 91% of the time. Seborrheic keratosis is the
   worst, at 15%.
 - **"Is this the same spot?"** got weaker: it notices about half of the mix-ups, where one of the trial networks noticed

@@ -99,8 +99,10 @@ def test_every_text_is_one_the_app_still_shows(lists):
      'Se parecía más a: lunar común, 42%. Notaste: ha cambiado, distinta de las demás.'),
     ('It has changed size, shape or colour. It looks different from my other spots.',
      'Ha cambiado de tamaño, forma o color. Es distinta de mis otras manchas.'),
-    ('3 déc. 2026: Get this checked. Looked most like Melanoma 39%, Common mole 7%',
-     '3 déc. 2026: Que la revise un médico. Se parecía más a Melanoma 39%, Lunar común 7%'),
+    ('3 déc. 2026: Get this checked. Possible matches: Melanoma 39%, Common mole 7%',
+     '3 déc. 2026: Que la revise un médico. Posibles coincidencias: Melanoma 39%, Lunar común 7%'),
+    ("To rule out: melanoma, basal cell carcinoma. You noted: changed, bleeds or won't heal.",
+     'A descartar: melanoma, carcinoma basocelular. Notaste: ha cambiado, sangra o no se cura.'),
     ('Something nobody has translated.', 'Something nobody has translated.')])
 def test_sentences_the_app_puts_together(english, spanish):
     assert run(f'W.say({json.dumps(english)})') == spanish
