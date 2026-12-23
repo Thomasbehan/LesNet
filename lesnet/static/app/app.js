@@ -44,7 +44,7 @@ const store = {
   async del(t, id) { try { const d = await this.db(); await new Promise((ok, no) => { const x = d.transaction(t, "readwrite"); x.objectStore(t).delete(id); x.oncomplete = ok; x.onerror = () => no(x.error); }); } catch (_) { this.mem[t] = this.mem[t].filter((q) => q.id !== id); } },
 };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const day = (t) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const tr = LesNetWords.say, day = (t) => new Date(t).toLocaleDateString(LesNetWords.locale, { day: "numeric", month: "short", year: "numeric" });
 
 // ------------------------------------------------------------------ words
 const DX = {
@@ -203,7 +203,7 @@ function screen(stage, sheet, { tab = "home", acts = "", flow = false, big = fal
   const was = $(".lens:not(.open) .glass", view)?.getBoundingClientRect(); leave?.(); leave = null; visit++; const d = document.body.dataset; flow ? (d.flow = 1) : delete d.flow; view.className = cls;
   view.innerHTML = `<div class="stage ${big ? "big" : ""} ${tone ? "verd" : ""}" ${tone ? `style="--tone:var(--${tone})"` : ""}>${stage}</div><div class="sheet"><div class="words">${sheet}</div>${DISC}${acts ? `<div class="acts">${acts}</div>` : ""}</div>`;
   $$("button", nav).forEach((b) => b.dataset.go === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")); pill(); scrollTo(0, 0);
-  $$(".words>*").forEach((e, i) => e.style.setProperty("--n", Math.min(i, 6))); $$(".acts>*").forEach((e, i) => e.style.setProperty("--n", i + 1)); const h = $("h1", view); if (h) { const w = h.textContent.split(" "); h.setAttribute("aria-label", h.textContent); h.innerHTML = w.map((t, i) => `<span aria-hidden="true"><i style="--i:${i}">${esc(t)}</i></span>`).join(" "); }
+  $$(".words>*").forEach((e, i) => e.style.setProperty("--n", Math.min(i, 6))); $$(".acts>*").forEach((e, i) => e.style.setProperty("--n", i + 1)); const h = $("h1", view); if (h) { h.textContent = tr(h.textContent); const w = h.textContent.split(" "); h.setAttribute("aria-label", h.textContent); h.innerHTML = w.map((t, i) => `<span aria-hidden="true"><i style="--i:${i}">${esc(t)}</i></span>`).join(" "); }
   enliven(view); requestAnimationFrame(() => {                            // the lens travels from where it was on the last screen
     const l = $(".lens", view), g = l && $(".glass", l); if (!g) return; const now = g.getBoundingClientRect(), base = "translate(-50%,-50%)"; if (was?.width && now.width) move(l, [{ transform: `translate(${was.x + was.width / 2 - now.x - now.width / 2}px,${was.y + was.height / 2 - now.y - now.height / 2}px) ${base} scale(${was.width / now.width})` }, { transform: base }], { duration: 650 }); else move(l, [{ transform: base + " scale(.7)", opacity: 0 }, { transform: base, opacity: 1 }], { duration: 750 });
   });
@@ -220,7 +220,9 @@ async function home() {
     <p class="ready fine"><i></i><span id="ready"></span><span id="get"></span></p><div id="how"></div>
     ${target ? '<button class="link" id="stop">Check a different spot</button>' : ""}
     ${all.length ? `<section>${lock.shut ? `<button class="due" id="mine" style="--tone:transparent"><i class="pad">${PADLOCK}</i><span><strong>My spots</strong><span class="fine">${all.some((s) => left(s) <= 0) ? "Something is due another look" : "Locked"}</span></span><em></em></button>` : all.map(card).join("")}</section>` : ""}
-    <div class="tries"><span class="fine">Try a sample</span>${Object.entries(SAMPLES).map(([k, v]) => `<button data-s="${k}" aria-label="Try a sample: ${v[0]}"><img src="${HERE}sample-${k}-1.jpg${VER}" alt=""></button>`).join("")}</div>`, { cls: "home" });
+    <div class="tries"><span class="fine">Try a sample</span>${Object.entries(SAMPLES).map(([k, v]) => `<button data-s="${k}" aria-label="Try a sample: ${v[0]}"><img src="${HERE}sample-${k}-1.jpg${VER}" alt=""></button>`).join("")}</div>
+    <label class="tongue"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><select id="tongue" aria-label="Language">${Object.entries(LesNetWords.NAMES).map(([k, t]) => `<option value="${k}" lang="${k}" ${k === LesNetWords.lang ? "selected" : ""}>${t}</option>`).join("")}</select></label>${LesNetWords.lang === "en" ? "" : '<p class="fine">Translated by computer. No doctor has checked it yet. The English is the original.</p>'}`, { cls: "home" });
+  $("#tongue").onchange = (e) => LesNetWords.choose(e.target.value);
   $("#live").onclick = () => { $("#eye").classList.add("open"); startScan(); }; $("#files").onclick = () => $("#pick").click(); if (target) $("#stop").onclick = () => { target = null; home(); };
   $$("[data-spot]").forEach((b) => b.onclick = () => spot(b.dataset.spot));
   $$("[data-s]").forEach((b) => b.onclick = async () => { const k = b.dataset.s; for (let i = 1; i <= SAMPLES[k][1]; i++) await addImage(await loadImg(`${HERE}sample-${k}-${i}.jpg${VER}`)); check.sample = true; analyse(); });
@@ -248,7 +250,7 @@ async function noCamera() {
   $("#n1").onclick = () => $("#shoot").click(); $("#n2").onclick = () => $("#pick").click(); const lens = new Lens($("#eye")); lens.idle(true); const i = await loadImg(HERE + "sample-pink-1.jpg" + VER).catch(() => null), m = i && Math.min(i.width, i.height); if (i) lens.show(toCanvas(pixels(i, (i.width - m) / 2, (i.height - m) / 2, m, m, S), S));
 }
 // Spoken coaching, for spots you can't see while you hold the phone. Uses only voices stored on the device.
-const voice = { on: false, last: "", at: 0, say(t) { if (!this.on || !window.speechSynthesis || (t === this.last && performance.now() - this.at < 6000) || performance.now() - this.at < 1500) return; const v = speechSynthesis.getVoices().filter((q) => q.localService), pick = v.find((q) => q.lang.startsWith("en")) || v[0]; if (!pick) return; this.last = t; this.at = performance.now(); speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.voice = pick; u.lang = pick.lang; u.rate = 1.05; speechSynthesis.speak(u); } };
+const voice = { on: false, last: "", at: 0, say(t) { if (!this.on || !window.speechSynthesis || (t === this.last && performance.now() - this.at < 6000) || performance.now() - this.at < 1500) return; const v = speechSynthesis.getVoices().filter((q) => q.localService), tongue = LesNetWords.lang, pick = v.find((q) => q.lang.startsWith(tongue)) || (tongue === "en" && v[0]); if (!pick) return; this.last = t; this.at = performance.now(); speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(tr(t)); u.voice = pick; u.lang = pick.lang; u.rate = 1.05; speechSynthesis.speak(u); } };
 try { voice.on = localStorage.getItem("lesnet-voice") === "1"; } catch (_) {}
 async function scanner(eye) {
   const box = $("#scan"), v = $("#cam"), hud = $("#hud"), x = hud.getContext("2d"), say = $("#say"), done = $("#scan-done"), lamp = $("#lamp"), which = $("#which"), flip = $("#flip"), talk = $("#voice"), memory = new C.Memory();
@@ -396,7 +398,7 @@ async function scanner(eye) {
     x.lineCap = "round"; x.lineWidth = r * 0.105;                         // four capsules each for light, focus and steadiness; all twelve fill while the light is on
     for (let i = 0; i < 12; i++) { const k = i / 4 | 0; if (i % 4 === 0) shown[k] += (m[k] - shown[k]) * 0.1; const on = sweep != null ? clamp(sweep * 12 - i, 0, 1) : clamp(shown[k] / 0.8 * 4 - i % 4, 0, 1), [a, b, c, e] = R[i].map((q) => q * r); x.strokeStyle = `rgba(${ink},.2)`; x.beginPath(); x.moveTo(...at([a, b])); x.lineTo(...at([c, e])); x.stroke(); if (on > 0.03) { x.strokeStyle = `rgb(${ink})`; x.beginPath(); x.moveTo(...at([a, b])); x.lineTo(...at([a + (c - a) * on, b + (e - b) * on])); x.stroke(); } }
     if (lock && !busy) { const q = lock, n = g.k * aim.z; q.a = Math.min(1, q.a + 0.06); q.x += (q.tx - q.x) * 0.16; q.y += (q.ty - q.y) * 0.16; q.e = q.e.map((e, i) => e + (q.te[i] - e) * 0.14); const path = new Path2D(loop(q.e.map((e, i) => { const a = i / q.e.length * Math.PI * 2; return [g.cx + mx * (q.x - aim.x * g.vw + Math.cos(a) * e) * n, g.cy + (q.y - aim.y * g.vh + Math.sin(a) * e) * n]; }))); x.save(); x.beginPath(); x.arc(g.cx, g.cy, g.r * 0.98, 0, 7); x.clip(); x.lineJoin = "round"; x.strokeStyle = `rgba(4,24,46,${0.4 * q.a})`; x.lineWidth = 6; x.stroke(path); x.strokeStyle = `rgba(255,255,255,${0.95 * q.a})`; x.lineWidth = 2.4; x.stroke(path); x.restore(); }
-    x.font = "600 15px 'Roboto Flex', Roboto, system-ui, sans-serif"; x.textAlign = "center"; const y = Math.min(g.cy + g.r * 1.36 + 34, g.h - 128); ["Light", "Focus", "Steady"].forEach((t, i) => { const X = g.cx + (i - 1) * 94, ok = shown[i] > 0.75; x.fillStyle = `rgba(${ink},${ok ? 1 : 0.6})`; x.fillText((ok ? "✓ " : "") + t, X, y); });
+    x.font = "600 15px 'Roboto Flex', Roboto, system-ui, sans-serif"; x.textAlign = "center"; const y = Math.min(g.cy + g.r * 1.36 + 34, g.h - 128); ["Light", "Focus", "Steady"].forEach((t, i) => { const X = g.cx + (i - 1) * 94, ok = shown[i] > 0.75; x.fillStyle = `rgba(${ink},${ok ? 1 : 0.6})`; x.fillText((ok ? "✓ " : "") + tr(t), X, y); });
     if (arrow != null) { x.save(); x.translate(g.cx, g.cy); x.rotate(arrow); x.strokeStyle = "#fff"; x.lineWidth = 7; x.lineJoin = "round"; const n = g.r * (0.74 + 0.05 * Math.sin(now / 160)); x.beginPath(); x.moveTo(n, -15); x.lineTo(n + 16, 0); x.lineTo(n, 15); x.stroke(); x.restore(); }
     if (touch) { const t = (now - touch.t) / 700; if (t >= 1) touch = null; else { x.strokeStyle = `rgba(255,200,0,${1 - t * t})`; x.lineWidth = 3; x.beginPath(); x.arc(touch.x, touch.y, 40 - 12 * (1 - (1 - Math.min(1, t * 2.5)) ** 3), 0, 7); x.stroke(); } }
     const f = (now - flash) / 350; if (flash && f < 1) { x.fillStyle = `rgba(255,255,255,${0.7 * (1 - f)})`; x.beginPath(); x.arc(g.cx, g.cy, g.r, 0, 7); x.fill(); }
@@ -529,10 +531,10 @@ function report(person, list, b) {                                          // b
   document.body.append(box); document.body.dataset.paper = 1; const shut = () => { box.remove(); delete document.body.dataset.paper; b.focus({ preventScroll: true }); };
   $("#shut").onclick = shut; box.onkeydown = (e) => { if (e.key === "Escape") shut(); }; $("#print").focus({ preventScroll: true });
   $("#print").onclick = async () => {                                     // the page's title becomes the file's name
-    const was = document.title; await Promise.all($$("img", box).map((i) => i.decode().catch(() => {}))); document.title = `Skin spot summary ${new Date().toLocaleDateString("en-CA")}`;
+    const was = document.title; await Promise.all($$("img", box).map((i) => i.decode().catch(() => {}))); document.title = `${tr("Skin spot summary")} ${new Date().toLocaleDateString("en-CA")}`;
     try { window.lesnetPrint ? await lesnetPrint(document.title) : print(); } catch (_) {} document.title = was;
   };
-  $("#words").onclick = async (e) => { const t = LesNetReport.text(person, list, PAPER); try { await navigator.clipboard.writeText(t); e.target.textContent = "Copied"; } catch (_) { $("article", box).innerHTML = `<textarea class="field" readonly aria-label="Summary for a doctor">${esc(t)}</textarea>`; $("textarea", box).select(); } };
+  $("#words").onclick = async (e) => { const t = LesNetReport.text(person, list, PAPER).split("\n").map((q) => tr(q)).join("\n"); try { await navigator.clipboard.writeText(t); e.target.textContent = "Copied"; } catch (_) { $("article", box).innerHTML = `<textarea class="field" readonly aria-label="Summary for a doctor">${esc(t)}</textarea>`; $("textarea", box).select(); } };
 }
 
 // ------------------------------------------------------------------ tracker: people, spots on a body map, dated checks
@@ -556,13 +558,13 @@ async function saveNew(c, level) {
     <input class="field" id="pname" placeholder="Whose is it?" autocomplete="off" aria-label="Whose spot is it?" style="margin-top:12px"><input class="field" id="sname" placeholder="Name this spot" aria-label="Name this spot" autocomplete="off" style="margin-top:12px">
     <section><h2>Look again in</h2>${seg("every", "Check again in", ["1 month", "3 months", "6 months"])}</section><p id="miss" role="alert" style="color:var(--soon);margin-top:12px"></p>`, { flow: true, tab: "spots", acts: '<button class="btn go" id="ok">Save on this device</button><button class="btn" id="back">Back</button>' });
   const name = $("#sname"), pn = $("#pname"); let typed = false; name.oninput = () => { typed = true; }; onSeg("every", (k) => { every = [30, 90, 180][k]; });
-  const map = () => { $("#map").innerHTML = figure(side, pos ? mark(...pos, "#fff") : "", "fig"); const f = $("#fig"); if (pos) f.style.animation = "none"; f.onclick = (e) => { const r = f.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 212; pos = [x, y]; const p = where(side, x, y); cap(p); if (!typed) name.value = p; map(); }; };
+  const map = () => { $("#map").innerHTML = figure(side, pos ? mark(...pos, "#fff") : "", "fig"); const f = $("#fig"); if (pos) f.style.animation = "none"; f.onclick = (e) => { const r = f.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 212; pos = [x, y]; const p = where(side, x, y); cap(p); if (!typed) name.value = tr(p); map(); }; };
   map(); const sync = () => { pn.hidden = pid !== "new"; $$("[data-p]").forEach((q) => q.setAttribute("aria-pressed", q.dataset.p === pid)); }; sync(); $$("[data-p]").forEach((q) => q.onclick = () => { pid = q.dataset.p; sync(); });
   $("#flip").onclick = async () => { const m = $("#map"); await move(m, [{ transform: "perspective(700px) rotateY(0)" }, { transform: "perspective(700px) rotateY(90deg)" }], { duration: 190, easing: "ease-in" })?.finished; side = side === "front" ? "back" : "front"; pos = null; cap(side === "front" ? "Front. Tap where it is" : "Back. Tap where it is"); map(); $("#fig").style.animation = "none"; move(m, [{ transform: "perspective(700px) rotateY(-90deg)" }, { transform: "perspective(700px) rotateY(0)" }], { duration: 380 }); }; $("#back").onclick = result;
   $("#ok").onclick = async () => {
     if (pid === "new" && !pn.value.trim()) { $("#miss").textContent = "Whose spot is it?"; move(pn, [0, -9, 8, -5, 3, 0].map((v) => ({ transform: `translateX(${v}px)` })), { duration: 380 }); return pn.focus(); }
     if (pid === "new") { pid = uid(); await store.put("people", { id: pid, name: pn.value.trim() }); }
-    const s = { id: uid(), person: pid, name: name.value.trim() || "Unnamed spot", side, pos, every, checks: [pack(c, level)] }; await store.put("spots", s); target = null; whose = pid; await remind("saved"); spot(s.id);
+    const s = { id: uid(), person: pid, name: name.value.trim() || tr("Unnamed spot"), side, pos, every, checks: [pack(c, level)] }; await store.put("spots", s); target = null; whose = pid; await remind("saved"); spot(s.id);
   };
 }
 async function addCheck(t, c, level) { t.checks.push(pack(c, level)); await store.put("spots", t); target = null; await remind(); spot(t.id); }
@@ -647,7 +649,7 @@ async function spot(id) {
   $("#doc").onclick = (e) => report(p?.name || "", [s], e.currentTarget); $("#re").onclick = () => { target = s; home(); }; let sure = false;
   if (!on) $("#bell").onclick = async () => {
     if (window.lesnetRemind) { return told(await remind("pressed")); }
-    const f = new File([calendar(s, location.origin + "/")], "lesnet-reminder.ics", { type: "text/calendar" });
+    const f = new File([calendar(s, location.origin + "/", Date.now(), tr)], "lesnet-reminder.ics", { type: "text/calendar" });
     if (navigator.standalone && navigator.canShare?.({ files: [f] })) return void navigator.share({ files: [f] }).catch(() => {});      // an iPhone's home screen app can't download
     save(f, f.name); $("#told").textContent = " Open the file to put it in your calendar.";
   }; $("#del").onclick = async (e) => { if (!sure) { sure = true; e.target.textContent = `Delete ${n} check${n > 1 ? "s" : ""} for good?`; return; } await store.del("spots", s.id); remind(); spots(); };
@@ -694,5 +696,5 @@ $$("[data-go]").forEach((b) => b.onclick = () => { target = null; ({ home, spots
 window.lesnetBack = () => { if ($("#report")) $("#shut").click(); else if (!$("#scan").hidden) $("#scan-x").click(); else if (document.body.dataset.flow || $("[aria-current=page]", nav)?.dataset.go !== "home") $("#quit").click(); else return false; return true; };   // the phone's back button
 $("#pick").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) addFiles(f); }; $("#shoot").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) addFiles(f); };
 addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => { e.preventDefault(); const f = [...(e.dataTransfer?.files || [])]; if (f.length) { if (check.done) fresh(); addFiles(f); } });
-home(); remind(); hush();
+LesNetWords.ready.then(() => { home(); remind(); hush(); });
 }

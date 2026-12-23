@@ -159,7 +159,8 @@ Held-out test metrics (malignant-vs-rest, sensitivity-first operating point):
 
 Scan a spot with a phone or computer, get advice on how soon to have it seen, look at it in 3D, and track it over time.
 A small square around the spot is scored by the server and dropped; it is never saved. Tracked spots stay in your own
-browser.
+browser. It speaks English, German, Spanish, French, Italian and Portuguese; the translations were made by computer and no
+doctor has checked them.
 
 There is also an [Android app](docs/app.md#the-android-app) with the same screens. It scores the photo on the phone, works
 with no connection, and has no permission to use the internet. Download the APK from the
