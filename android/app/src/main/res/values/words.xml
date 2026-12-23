@@ -6,5 +6,6 @@
         <item quantity="one">A spot is due another look</item>
         <item quantity="other">%d spots are due another look</item>
     </plurals>
+    <string name="locked">Open My spots</string>
     <string name="compare">Compare it with last time.</string>
 </resources>
