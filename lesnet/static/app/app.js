@@ -36,13 +36,7 @@ const engine = (() => {
 })();
 
 // ------------------------------------------------------------------ on-device storage for the tracker
-const store = {
-  mem: { people: [], spots: [] }, ok: true,
-  db: () => new Promise((ok, no) => { const r = indexedDB.open("lesnet-tracker", 1); r.onupgradeneeded = () => { r.result.createObjectStore("people", { keyPath: "id" }); r.result.createObjectStore("spots", { keyPath: "id" }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }),
-  async all(t) { try { const d = await this.db(); return await new Promise((ok, no) => { const r = d.transaction(t).objectStore(t).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } catch (_) { this.ok = false; return this.mem[t]; } },
-  async put(t, v) { try { const d = await this.db(); await new Promise((ok, no) => { const x = d.transaction(t, "readwrite"); x.objectStore(t).put(v); x.oncomplete = ok; x.onerror = () => no(x.error); }); navigator.storage?.persist?.().catch(() => {}); } catch (_) { this.ok = false; const a = this.mem[t], i = a.findIndex((q) => q.id === v.id); i < 0 ? a.push(v) : (a[i] = v); } },
-  async del(t, id) { try { const d = await this.db(); await new Promise((ok, no) => { const x = d.transaction(t, "readwrite"); x.objectStore(t).delete(id); x.oncomplete = ok; x.onerror = () => no(x.error); }); } catch (_) { this.mem[t] = this.mem[t].filter((q) => q.id !== id); } },
-};
+const store = new LesNetStore((() => { try { return window.indexedDB; } catch (_) { return null; } })());
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const tr = LesNetWords.say, day = (t) => new Date(t).toLocaleDateString(LesNetWords.locale, { day: "numeric", month: "short", year: "numeric" });
 
@@ -599,7 +593,7 @@ function locked(next) {
   if (lock.touch) { const t = () => go(() => lock.tryTouch()); $("#touch").onclick = t; t(); } else if (!code) go(() => lock.tryPhone());      // asks at once
   $("#lost button").onclick = () => {
     $("#lost").innerHTML = '<div class="flag"><strong>There is no other way in</strong>Erasing the spots on this device also removes the lock. If you made a backup, you can restore it afterwards.</div><button class="link">Erase my spots</button>'; let sure = false;
-    $("#lost button").onclick = async (e) => { if (!sure) { sure = true; e.target.textContent = "Erase every photo and date for good?"; return; } for (const t of ["spots", "people"]) for (const v of await store.all(t)) await store.del(t, v.id); lock.forget(); hush(); remind(); spots(); };
+    $("#lost button").onclick = async (e) => { if (!sure) { sure = true; e.target.textContent = "Erase every photo and date for good?"; return; } for (const t of ["spots", "people"]) await store.clear(t); lock.forget(); hush(); remind(); spots(); };
   };
 }
 async function setLock() {
@@ -621,13 +615,15 @@ let whose = null;
 async function spots(news = "") {
   if (lock.shut) return locked(() => spots());
   const [folk, all] = await Promise.all([store.all("people"), store.all("spots")]), people = folk.filter((p) => all.some((s) => s.person === p.id)), who = people.find((p) => p.id === whose) || people[0], mine = who ? all.filter((s) => s.person === who.id).sort((a, b) => left(a) - left(b)) : [];
-  const dot = (side) => mine.filter((s) => s.pos && s.side === side).map((s) => mark(+s.pos[0], +s.pos[1], DOT[s.checks.at(-1).level], s.id)).join("");
-  screen(`<div class="bodies">${figure("front", dot("front"))}${figure("back", dot("back"))}</div>`, who ? `<h1>My spots</h1>${store.ok ? "" : '<div class="flag"><strong>Not being kept</strong>This browser is blocking storage.</div>'}
+  const gone = store.lost.spots.length, dot = (side) => mine.filter((s) => s.pos && s.side === side).map((s) => mark(+s.pos[0], +s.pos[1], DOT[s.checks.at(-1).level], s.id)).join("");
+  const hole = gone ? `<div class="flag"><strong>${gone === 1 ? "1 saved spot can't be opened" : `${gone} saved spots can't be opened`}</strong>The photos were damaged on this device. Restore a backup if you have one, or check the spot again. <button class="link" id="gone">Remove</button></div>` : "";
+  screen(`<div class="bodies">${figure("front", dot("front"))}${figure("back", dot("back"))}</div>`, who ? `<h1>My spots</h1>${store.ok ? "" : '<div class="flag"><strong>Not being kept</strong>This browser is blocking storage.</div>'}${hole}
     ${people.length > 1 ? `<div class="chips" role="group" aria-label="Whose spots" style="margin-top:14px">${people.map((p) => `<button class="chip" data-who="${p.id}" aria-pressed="${p === who}">${esc(p.name)}</button>`).join("")}</div>` : `<p class="muted">${esc(who.name)}</p>`}
     <div class="spots" style="margin-top:18px">${mine.map(card).join("")}</div>
     <div class="row"><button class="btn go" id="doc">Summary for a doctor</button></div><div class="row" style="margin-top:10px"><button class="btn" id="out">Back up</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device. ${phone ? "Remove the app" : "Clear your browser"} and they're gone.</p><div class="ends"><button class="link" id="lock">${lock.on ? "Turn off the lock" : "Lock My spots"}</button><button class="link" id="touch" hidden>Use a fingerprint or face too</button></div>`
-    : `<h1>Watch for change</h1><p class="muted">Pin a spot to the body. Check it again next month. Slide between the two.</p><div class="row"><button class="btn go" id="first">${camIcon}Check a spot</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device.</p>`, { tab: "spots" });
+    : `<h1>Watch for change</h1><p class="muted">Pin a spot to the body. Check it again next month. Slide between the two.</p>${hole}<div class="row"><button class="btn go" id="first">${camIcon}Check a spot</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device.</p>`, { tab: "spots" });
   $$("[data-spot]").forEach((b) => b.onclick = () => spot(b.dataset.spot)); $$("[data-who]").forEach((b) => b.onclick = () => { whose = b.dataset.who; spots(); }); if ($("#first")) $("#first").onclick = home;
+  let sure = false; if (gone) $("#gone").onclick = async (e) => { if (!sure) { sure = true; e.target.textContent = "Remove for good?"; return; } for (const k of [...store.lost.spots]) await store.del("spots", k); spots(); };
   if (who) {
     $("#doc").onclick = (e) => report(who.name, mine, e.currentTarget); if (news) $("#msg").textContent = news; $("#lock").onclick = () => { if (!lock.on) return setLock(); lock.off(); hush(); spots("The lock is off."); };
     if (lock.way === "code" && !lock.touch) LesNetLock.canTouch().then((can) => { const b = $("#touch"); if (!can || !b) return; b.hidden = false; b.onclick = async () => { try { if (await lock.addTouch()) spots("Your fingerprint or face opens it too."); } catch (_) {} }; });
