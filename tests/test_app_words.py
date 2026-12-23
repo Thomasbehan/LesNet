@@ -66,6 +66,14 @@ def test_a_translated_text_is_never_translated_again(lists):
         assert not [(en, o) for en, o in words.items() if words.get(o, o) != o], lang
 
 
+def test_what_the_camera_says_is_translated(lists):
+    source = open(os.path.join(APP, 'app.js'), encoding='utf-8').read()
+    scan = source[source.index('async function startScan('):source.index('function draw() {')]
+    said = {t for call in re.findall(r'(?:tell\(|msg = |refocusing = )(.*?)(?:;|\n)', scan)
+            for t in re.findall(r'"([^"]*[a-z][^"]*)"', call) if re.match(r"[A-Z]", t)}
+    assert len(said) > 25 and not said - set(lists['es']), said - set(lists['es'])
+
+
 def test_every_text_is_one_the_app_still_shows(lists):
     """A sentence changed in the app but not here would quietly go back to English."""
     source = ''.join(open(p, encoding='utf-8').read() for p in (
