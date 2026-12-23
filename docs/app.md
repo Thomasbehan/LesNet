@@ -20,6 +20,8 @@ picture layer and keeps the tracker. The server does one thing: it scores a smal
 6. **Come back.** The Android app sends a reminder at ten in the morning on the day a spot is due, and sets it again
    after a restart. The website offers a calendar file, because reminding a phone reliably would need a server that keeps a
    list of people. Neither says whose spot it is or where. The calendar file hasn't been tried on a real iPhone.
+7. **Show a doctor.** One plain page with the photos as taken, their dates, where each spot is, what was noticed and
+   what LesNet said. It is made on the device, to print, save as a PDF or copy as text.
 
 It installs from the browser's menu. With no connection the page and the tracker still open; checking a new photo
 needs the server.
@@ -176,6 +178,7 @@ the app and installing it again. An iPhone version needs a Mac and an Apple deve
 | Where | What |
 |---|---|
 | `lesnet/static/app/app.js` | screens, scanner, tracker, motion |
+| `lesnet/static/app/report.js` | the summary for a doctor, as a page and as text |
 | `lesnet/static/app/remind.js` | when each spot is due another look, and the calendar file that says so |
 | `lesnet/static/app/camera.js` | the camera: which lens, focus, light, sharpness, and the last second of frames |
 | `lesnet/static/app/engine.js` | worker: asks the checker, combines photos, screen-grid check, Enhanced, Pigment, Blood |

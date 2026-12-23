@@ -8,6 +8,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
@@ -176,6 +178,11 @@ class MainActivity : ComponentActivity() {
                         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
                     }
                 }
+            }
+            "/print" -> runOnUiThread {                                  // Android's own print screen, which can also save a PDF
+                val name = ask.getString("name")
+                getSystemService(PrintManager::class.java).print(name, web.createPrintDocumentAdapter(name), PrintAttributes.Builder().build())
+                say(200, null)
             }
             "/bright" -> runOnUiThread {                                 // the front camera has no lamp: the screen lights the skin
                 window.attributes = window.attributes.apply { screenBrightness = if (ask.optBoolean("on")) 1f else -1f }
