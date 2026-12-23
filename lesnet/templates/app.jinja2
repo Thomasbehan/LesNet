@@ -28,12 +28,13 @@
   <video id="cam" playsinline muted></video><canvas id="hud"></canvas>
   <div class="say" id="say" aria-live="polite"></div>
   <button class="x" id="scan-x" aria-label="Close camera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
-  <div class="tools"><button id="voice" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11"/></svg><span>Voice</span></button><button id="lamp" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 8-12h-6z"/></svg><span>Light</span></button></div>
-  <div class="dock"><div class="side"></div><button class="snap" id="snap" aria-label="Take the scan"></button><div class="side"><button class="done" id="scan-done" hidden></button></div></div>
+  <div class="tools"><button id="lamp" aria-label="Light: auto" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 8-12h-6z"/></svg><span>Auto</span></button><button id="which" aria-label="Change lens" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="5.500"/><path d="M13 7.200a5.500 5.500 0 110 9.600"/></svg><span>1</span></button><button id="voice" aria-pressed="false" aria-label="Voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11"/></svg></button></div>
+  <div class="dock"><div class="side"><button class="turn" id="flip" aria-label="Use the front camera" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0113.700-4.700L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 01-13.700 4.700L4 15.500M4 20v-4.500h4.500"/></svg></button></div><button class="snap" id="snap" aria-label="Take the scan"></button><div class="side"><button class="done" id="scan-done" hidden></button></div></div>
 </div>
 <input type="file" id="pick" accept="image/*" multiple hidden>
 <input type="file" id="shoot" accept="image/*" capture="environment" hidden>
 <noscript><p style="padding:24px">LesNet needs JavaScript. If a spot worries you, see a doctor.</p></noscript>
+<script src="{{ request.static_path('lesnet:static/app/camera.js') }}"></script>
 <script src="{{ request.static_path('lesnet:static/app/app.js') }}" data-check="{{ check }}" data-sw="/sw.js"></script>
 </body>
 </html>
