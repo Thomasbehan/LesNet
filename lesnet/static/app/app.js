@@ -184,7 +184,7 @@ function findSpot(px, w) {
   const inside = []; for (let i = 0; i < n; i++) if (lab[i] === best.id) inside.push(dev2[i]); const cut = inside.sort((p, q) => p - q)[inside.length * 0.92 | 0] * 0.5;      // the visible edge: halfway between skin and the darkest part
   let mx = 0, my = 0, mn = 0; for (let i = 0; i < n; i++) if (lab[i] === best.id && dev2[i] > cut) { mx += i % w; my += i / w | 0; mn++; } best.x = mx / mn / w - 0.5 + 0.5 / w; best.y = my / mn / w - 0.5 + 0.5 / w;
   const T = 48, cx = (best.x + 0.5) * w, cy = (best.y + 0.5) * w, e = Array.from({ length: T }, (_, i) => { const a = i / T * Math.PI * 2, c = Math.cos(a), n = Math.sin(a); let far = 1; for (let r = 1; r < w / 2; r++) { const X = cx + c * r | 0, Y = cy + n * r | 0, k = Y * w + X; if (X < 0 || Y < 0 || X >= w || Y >= w) break; if (lab[k] === best.id && dev2[k] > cut) far = r; } return (far + 1) / w; }), mid = e.map((_, i) => [-3, -2, -1, 0, 1, 2, 3].map((d) => e[(i + d + T) % T]).sort((p, q) => p - q)[3]); e.splice(0, T, ...mid);   // furthest edge of the same blob, so shine inside a spot can't cut it short
-  best.edge = e.map((_, i) => (e[(i + T - 2) % T] + e[(i + T - 1) % T] * 2 + e[i] * 3 + e[(i + 1) % T] * 2 + e[(i + 2) % T]) / 9); best.core = best.edge.reduce((q, r) => q + r * r, 0) / T * Math.PI; return best;       // outline, as distance from the middle at 48 angles
+  best.edge = e.map((_, i) => (e[(i + T - 2) % T] + e[(i + T - 1) % T] * 2 + e[i] * 3 + e[(i + 1) % T] * 2 + e[(i + 2) % T]) / 9); return best;       // outline, as distance from the middle at 48 angles
 }
 const blurry = (px) => LesNetCamera.study(px, M).clear < LesNetCamera.BLURRED, dark = (px) => LesNetCamera.study(px, M).mean < 55;
 const pads = {};                                                          // one reusable canvas per size: the scanner calls this many times a second
@@ -517,16 +517,16 @@ function result() {
   const thumbs = () => $$("[data-l]").forEach((q) => { const s = c.shots[at], l = q.dataset.l; let k; if (l === "relief") { const m = relief(); m.set(pixels(s.photo, 0, 0, S, S, 128), s.photo); m.draw(0.5, 0.95); k = small(m.c); } else k = small(src(s, l)); $("canvas", q)?.remove(); q.prepend(k); });
   thumbs(); $$("[data-l]").forEach((q) => q.onclick = () => { layer = q.dataset.l; show(true); }); $$("[data-i]").forEach((q) => { q.append(small(c.shots[+q.dataset.i].photo)); q.onclick = () => { at = +q.dataset.i; thumbs(); show(true); }; }); show(); setTimeout(() => { if (lens.el.isConnected && layer === "photo") { layer = "view"; show(true); } }, calm ? 0 : 900);
   $("#new").onclick = () => { target = null; home(); }; $("#save").onclick = () => target ? addCheck(target, c, level) : saveNew(c, level);
-  $("#doc").onclick = () => report("", [{ name: target?.name || "Spot checked today", side: target?.side, pos: target?.pos, checks: [...(target?.checks || []), pack(c, level)] }]);
+  $("#doc").onclick = (e) => report("", [{ name: target?.name || "Spot checked today", side: target?.side, pos: target?.pos, checks: [...(target?.checks || []), pack(c, level)] }], e.currentTarget);
 }
 // ------------------------------------------------------------------ the summary for a doctor: a page to print, save as a PDF or copy
 const site = (s) => { if (!s.pos) return ""; const t = where(s.side, ...s.pos); return /hand|arm|leg|thigh|foot|neck/i.test(t) ? `${t}, ${s.side}` : t; };
-const grew = (x, y) => { const w = x.area && y.area ? Math.sqrt(y.area / x.area) - 1 : null; return w == null ? "" : Math.abs(w) < 0.12 ? "About the same width" : `About ${Math.round(Math.abs(w) * 100)}% ${w > 0 ? "wider" : "narrower"}`; };
-const PAPER = { day, nice, esc, figure: (side, dot) => figure(side, dot), place: site, signs: SIGNS, verdict: VERDICT, get rates() { return SETS[0][0]; }, size: (s) => { const a = s.checks[0], t = s.checks.length > 1 && grew(a, s.checks.at(-1)); return t ? `${t} ${t.includes("same") ? "as" : "than"} on ${day(a.t)}, if both photos were taken from the same distance.` : ""; } };
-function report(person, list) {
-  const box = document.createElement("div"), from = document.activeElement; box.id = "report"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Summary for a doctor");
+// No width is given for two photos of a spot: each is zoomed to about three times the spot's width, so a spot that grew looks much the same.
+const PAPER = { day, nice, esc, figure: (side, dot) => figure(side, dot), place: site, signs: SIGNS, verdict: VERDICT, get rates() { return SETS[0][0]; }, size: (s) => s.checks.length > 1 ? "Not measured. Each photo is zoomed to the spot, so growth may not show." : "" };
+function report(person, list, b) {                                          // b: the button pressed. Not document.activeElement: an iPhone gives a tapped button no focus
+  const box = document.createElement("div"); box.id = "report"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Summary for a doctor");
   box.innerHTML = `<article>${LesNetReport.page(person, list, PAPER)}</article><div class="acts"><button class="btn go" id="print">Print or save</button><button class="btn" id="words">Copy text</button><button class="btn" id="shut">Close</button></div>`;
-  document.body.append(box); document.body.dataset.paper = 1; const shut = () => { box.remove(); delete document.body.dataset.paper; from?.focus?.({ preventScroll: true }); };
+  document.body.append(box); document.body.dataset.paper = 1; const shut = () => { box.remove(); delete document.body.dataset.paper; b.focus({ preventScroll: true }); };
   $("#shut").onclick = shut; box.onkeydown = (e) => { if (e.key === "Escape") shut(); }; $("#print").focus({ preventScroll: true });
   $("#print").onclick = async () => {                                     // the page's title becomes the file's name
     const was = document.title; await Promise.all($$("img", box).map((i) => i.decode().catch(() => {}))); document.title = `Skin spot summary ${new Date().toLocaleDateString("en-CA")}`;
@@ -546,7 +546,7 @@ const figure = (side, dots = "", id = "") => `<svg viewBox="0 0 100 212" ${id ? 
 const DOT = { low: "#fff", check: "#ffe08a", soon: "#ff8c95", unsure: "#b9c8d5" };
 const mark = (x, y, ink, id = "") => `<g ${id ? `data-spot="${id}" style="cursor:pointer"` : ""}><circle cx="${x}" cy="${y}" r="12" fill="transparent"/><circle class="blip" cx="${x}" cy="${y}" r="10" fill="none" stroke="${ink}" stroke-width="1.500"/><circle cx="${x}" cy="${y}" r="4.200" fill="${ink}" stroke="#0c3c6c" stroke-width="1.200"/></g>`;
 const card = (s) => `<button class="due" data-spot="${s.id}" style="--tone:var(--${s.checks.at(-1).level})"><img src="${s.checks.at(-1).img}" alt=""><span><strong>${esc(s.name)}</strong><span class="fine">${due(s)}</span></span><em></em></button>`;
-const pack = (c, level) => ({ t: Date.now(), img: c.shots[0].photo.toDataURL("image/jpeg", 0.86), derm: toCanvas(c.shots[0].d.view, S).toDataURL("image/jpeg", 0.86), level, dx: c.done.dx.slice(0, 3), signs: [...c.signs], id: c.shots[0].r.id, by: c.done.model, area: findSpot(pixels(c.shots[0].photo, 0, 0, S, S, 128), 128)?.core || null });
+const pack = (c, level) => ({ t: Date.now(), img: c.shots[0].photo.toDataURL("image/jpeg", 0.86), derm: toCanvas(c.shots[0].d.view, S).toDataURL("image/jpeg", 0.86), level, dx: c.done.dx.slice(0, 3), signs: [...c.signs], id: c.shots[0].r.id, by: c.done.model });
 
 async function saveNew(c, level) {
   if (lock.shut) return locked(() => saveNew(c, level));
@@ -627,7 +627,7 @@ async function spots(news = "") {
     : `<h1>Watch for change</h1><p class="muted">Pin a spot to the body. Check it again next month. Slide between the two.</p><div class="row"><button class="btn go" id="first">${camIcon}Check a spot</button><button class="btn" id="in">Restore</button></div><p class="fine" id="msg" role="status" style="margin-top:12px">Kept only on this device.</p>`, { tab: "spots" });
   $$("[data-spot]").forEach((b) => b.onclick = () => spot(b.dataset.spot)); $$("[data-who]").forEach((b) => b.onclick = () => { whose = b.dataset.who; spots(); }); if ($("#first")) $("#first").onclick = home;
   if (who) {
-    $("#doc").onclick = () => report(who.name, mine); if (news) $("#msg").textContent = news; $("#lock").onclick = () => { if (!lock.on) return setLock(); lock.off(); hush(); spots("The lock is off."); };
+    $("#doc").onclick = (e) => report(who.name, mine, e.currentTarget); if (news) $("#msg").textContent = news; $("#lock").onclick = () => { if (!lock.on) return setLock(); lock.off(); hush(); spots("The lock is off."); };
     if (lock.way === "code" && !lock.touch) LesNetLock.canTouch().then((can) => { const b = $("#touch"); if (!can || !b) return; b.hidden = false; b.onclick = async () => { try { if (await lock.addTouch()) spots("Your fingerprint or face opens it too."); } catch (_) {} }; });
   }
   if ($("#out")) $("#out").onclick = async () => { const f = new Blob([JSON.stringify({ lesnet: 1, people, spots: all })], { type: "application/json" }), n = `lesnet-spots-${new Date().toLocaleDateString("en-CA")}.json`; try { if (window.lesnetSave) await window.lesnetSave(n, f); else save(f, n); $("#msg").textContent = "Backed up. It holds your photos, so keep it private."; } catch (_) { $("#msg").textContent = "The backup wasn't saved. You can try again."; } };
@@ -638,14 +638,13 @@ async function spot(id) {
   if (lock.shut) return locked(() => spot(id));
   const s = (await store.all("spots")).find((q) => q.id === id); if (!s) return spots(); const n = s.checks.length, last = s.checks[n - 1], p = (await store.all("people")).find((q) => q.id === s.person); let a = 0, derm = false, on = await remind(); whose = s.person;
   screen(`${LENS}<p class="cap ${n > 1 ? "ends" : ""}" id="cap" style="bottom:102px"></p><div class="layers" style="bottom:46px"><button class="chip" id="skin">Enhanced</button></div>`,
-    `<h1>${esc(s.name)}</h1><p class="muted">${esc(p?.name || "")}. ${due(s)}.<span id="told">${on ? " This phone will remind you." : ""}</span></p>${n > 1 ? '<div class="flag"><strong id="delta"></strong>Only if both were taken from the same distance.</div>' : ""}
+    `<h1>${esc(s.name)}</h1><p class="muted">${esc(p?.name || "")}. ${due(s)}.<span id="told">${on ? " This phone will remind you." : ""}</span></p>${n > 1 ? '<div class="flag"><strong>Compare them by eye</strong>Each photo is zoomed to the spot, so growth may not show. Measure it with a ruler. A growing spot should be seen by a doctor.</div>' : ""}
     <div class="row"><button class="btn go" id="re">${camIcon}Check again</button>${on ? "" : '<button class="btn" id="bell">Remind me</button>'}</div>
     <section><h2>Timeline</h2>${s.checks.map((k, i) => fold(`<span><span>${day(k.t)}</span><span style="color:var(--${k.level})">${VERDICT[k.level][0]}</span></span>`, `<p>Looked most like ${nice(k.dx[0].label).toLowerCase()}, ${Math.round(k.dx[0].p * 100)}%.${k.signs.length ? " You noted: " + SIGNS.filter((q) => k.signs.includes(q[0])).map((q) => q[2].toLowerCase()).join(", ") + "." : ""}</p>${n > 2 && i < n - 1 ? `<button class="link" data-a="${i}">Compare with the latest</button>` : ""}`)).reverse().join("")}</section>
     <div class="ends"><button class="link" id="doc">Summary for a doctor</button><button class="link" id="del">Delete this spot</button></div>`, { tab: "spots", big: true });
-  const lens = new Lens($("#eye")); let turn = 0; const draw = async () => { const t = ++turn, k = derm ? "derm" : "img", A = toCanvas(pixels(await loadImg(s.checks[a][k]), 0, 0, S, S, S), S), B = toCanvas(pixels(await loadImg(last[k]), 0, 0, S, S, S), S); if (t !== turn || !lens.el.isConnected) return; n > 1 ? lens.compare(A, B, "Slide between the two dates") : lens.show(B, true); $("#cap").innerHTML = n > 1 ? `<span>${day(s.checks[a].t)}</span><span>${day(last.t)}</span>` : `<b>${day(last.t)}</b>`;
-    if (n > 1) $("#delta").textContent = grew(s.checks[a], last) || "Compare them by eye"; };
+  const lens = new Lens($("#eye")); let turn = 0; const draw = async () => { const t = ++turn, k = derm ? "derm" : "img", A = toCanvas(pixels(await loadImg(s.checks[a][k]), 0, 0, S, S, S), S), B = toCanvas(pixels(await loadImg(last[k]), 0, 0, S, S, S), S); if (t !== turn || !lens.el.isConnected) return; n > 1 ? lens.compare(A, B, "Slide between the two dates") : lens.show(B, true); $("#cap").innerHTML = n > 1 ? `<span>${day(s.checks[a].t)}</span><span>${day(last.t)}</span>` : `<b>${day(last.t)}</b>`; };
   draw(); $("#skin").onclick = (e) => { derm = !derm; e.target.textContent = derm ? "Photo" : "Enhanced"; draw(); }; $$("[data-a]").forEach((q) => q.onclick = () => { a = +q.dataset.a; draw(); scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); });
-  $("#doc").onclick = () => report(p?.name || "", [s]); $("#re").onclick = () => { target = s; home(); }; let sure = false;
+  $("#doc").onclick = (e) => report(p?.name || "", [s], e.currentTarget); $("#re").onclick = () => { target = s; home(); }; let sure = false;
   if (!on) $("#bell").onclick = async () => {
     if (window.lesnetRemind) { return told(await remind("pressed")); }
     const f = new File([calendar(s, location.origin + "/")], "lesnet-reminder.ics", { type: "text/calendar" });

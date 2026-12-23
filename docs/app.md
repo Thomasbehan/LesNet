@@ -16,12 +16,25 @@ picture layer and keeps the tracker. The server does one thing: it scores a smal
    pigment, blood and focus layers come from the same pixels. Nothing is generated, and the score always uses the
    original photo.
 5. **Track.** Spots are pinned to a body map per person and compared date to date. They are stored in the
-   browser's own database, with a backup file for moving or keeping them.
+   browser's own database, with a backup file for moving or keeping them. No change in size is given; see below.
 6. **Come back.** The Android app sends a reminder at ten in the morning on the day a spot is due, and sets it again
    after a restart. The website offers a calendar file, because reminding a phone reliably would need a server that keeps a
    list of people. Neither says whose spot it is or where. The calendar file hasn't been tried on a real iPhone.
 7. **Show a doctor.** One plain page with the photos as taken, their dates, where each spot is, what was noticed and
    what LesNet said. It is made on the device, to print, save as a PDF or copy as text.
+
+### Why it doesn't say whether a spot grew
+
+Until 23 December 2026 the app compared the width of the spot in two photos. That was wrong: each photo is zoomed to about
+three times the spot's width, so real growth mostly cancelled out and a growing spot could be called "about the same width". The
+figure has been taken out, and the app says to measure with a ruler.
+
+We tried a fairer way: lining two photos up by the pores, creases and freckles around the spot, then measuring. The pass marks
+were written before the result, the limits were set on half of 407 pairs of repeat photos of one spot (PAD-UFES-20, CC BY 4.0),
+and each idea was then tested once on the other half. Growth was added by computer. On that half, 14 of 203 pairs got a figure and none of
+those was wrongly called changed. But of 17 spots made 30% or 60% wider that got a figure, 2 were called about the same, over
+the limit of one in ten. Showing the lined-up photos without a figure failed as well: 4 of 20 grown spots looked less than
+half as grown as they were. So it isn't in the app.
 
 It installs from the browser's menu. With no connection the page and the tracker still open; checking a new photo
 needs the server.

@@ -57,6 +57,13 @@ def test_warning_signs_are_those_of_the_latest_check():
     assert 'None of the warning signs' in run("R.page('', [spot(1)], words)")
 
 
+def test_the_app_gives_no_change_in_width():
+    """Each photo is zoomed to the spot, which hides growth, so a figure from two photos would be false comfort."""
+    with open(os.path.join(site.STATIC, 'app', 'app.js'), encoding='utf-8') as f:
+        app = f.read()
+    assert 'same width' not in app and '% wider' not in app and 'growth may not show' in app
+
+
 def test_one_photo_has_no_size_and_no_map_without_a_place():
     page = run("R.page('', [spot(1)], words)")
     assert 'Size' not in page and '[front' not in page and 'Photo taken day 1.' in page
