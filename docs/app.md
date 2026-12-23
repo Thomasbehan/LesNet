@@ -158,6 +158,7 @@ python -m commands.build_phone_app              # puts the screens and the relea
 cd android
 ./gradlew testDebugUnitTest assembleDebug       # needs JDK 17 and the Android SDK, version 35
 ./gradlew assembleRelease                       # the APK that goes on a release, for ARM phones only
+./gradlew assembleRelease -Ppreview             # a trial copy, "LesNet preview", that sits beside the released app
 ```
 
 The app is built by hand for now and isn't in a store. Each release carries it as `LesNet-X.Y.Z.apk`. Its version comes

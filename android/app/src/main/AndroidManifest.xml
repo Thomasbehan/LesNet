@@ -14,7 +14,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/keep_on_phone"
         android:icon="@mipmap/ic_launcher"
-        android:label="LesNet"
+        android:label="${name}"
         android:supportsRtl="true"
         android:theme="@style/LesNet">
         <activity

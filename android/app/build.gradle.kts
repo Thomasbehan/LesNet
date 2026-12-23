@@ -12,12 +12,16 @@ val release = Regex("""version='(\d+)\.(\d+)\.(\d+)'""").find(file("../../setup.
 val keystore: String? = System.getenv("LESNET_KEYSTORE")
 val keystorePassword: String? = System.getenv("LESNET_KEYSTORE_PASSWORD")
 
+// ./gradlew assembleRelease -Ppreview makes a trial copy that sits beside the released app and keeps its own spots.
+val preview = providers.gradleProperty("preview").isPresent
+
 android {
     namespace = "io.github.thomasbehan.lesnet"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
     defaultConfig {
-        applicationId = "io.github.thomasbehan.lesnet"
+        applicationId = "io.github.thomasbehan.lesnet" + if (preview) ".preview" else ""
+        manifestPlaceholders["name"] = if (preview) "LesNet preview" else "LesNet"
         minSdk = 26
         targetSdk = 35
         versionCode = release[0] * 10000 + release[1] * 100 + release[2]
