@@ -7,8 +7,8 @@ picture layer and keeps the tracker. The server does one thing: it scores a smal
 
 ## What it does
 
-1. **Scan.** The camera view checks light, focus and steadiness, finds the spot, and says what to change. When all
-   is well it takes six frames by itself. Photos from the gallery work too.
+1. **Scan.** The camera picks its lens, zooms to the spot, checks light, focus and steadiness, and says what to
+   change. When all is well it takes the photo by itself. Photos from the gallery work too.
 2. **Refuse.** Bare skin, everyday objects and photos of a screen are turned away with a reason.
 3. **Check.** The server scores the photo twice over, once for any skin cancer or pre-cancer and once for melanoma
    alone. If either passes its cut-off, the advice is to see a doctor. Six conditions are ranked by likeness.
@@ -20,6 +20,30 @@ picture layer and keeps the tracker. The server does one thing: it scores a smal
 
 It installs from the browser's menu. With no connection the page and the tracker still open; checking a new photo
 needs the server.
+
+### The camera
+
+Every phone allows a web page something different, so the app asks for each thing only where the phone offers it.
+
+- **Lens.** Android browsers open the back camera with the highest number, which on many phones is a wide lens that
+  can't focus. The app opens the main one, moves on if that can't focus either, and remembers what worked. A button
+  changes lens, another turns to the front camera. On an iPhone the first choice is already right.
+- **Distance.** Most phones can't focus nearer than 10 to 15 cm. The app asks for that distance, zooms in by itself and
+  centres the spot. Tap to focus on something else; pinch to zoom.
+- **Focus.** The phone's own autofocus runs first. If the picture stays soft, the app steps the lens through close range
+  and stops where the skin is sharpest. An iPhone gives a page no control of focus, so there it asks you to move.
+- **No wait.** The last second of frames is always in memory. The photo is the sharpest and steadiest of them, already
+  there when you press.
+- **Light.** On Auto the app takes the same spot again with the light on, and once darker if there was glare. The
+  ordinary photo is kept unless another is clearly better, because the network hasn't been tested on one spot lit both
+  ways. In the dark the light comes on by itself. The front camera has none, so there the screen turns white.
+- **Sharpness.** Fine detail is compared with coarser detail, with camera grain taken off. On 110 clinic photos, with
+  and without added grain, the working limit turned away 98% of badly blurred copies. It also turned away 23% of the
+  photos as they came, some of them soft to begin with. So after two tries it loosens to a limit that 93% pass and 88%
+  of the blurred copies don't, and the button always takes the photo.
+
+This was built and tested on simulated phones and Android's emulator. **It hasn't been measured on a range of real
+phones yet.**
 
 ### The pigment view
 
@@ -148,6 +172,7 @@ the app and installing it again. An iPhone version needs a Mac and an Apple deve
 | Where | What |
 |---|---|
 | `lesnet/static/app/app.js` | screens, scanner, tracker, motion |
+| `lesnet/static/app/camera.js` | the camera: which lens, focus, light, sharpness, and the last second of frames |
 | `lesnet/static/app/engine.js` | worker: asks the checker, combines photos, screen-grid check, Enhanced, Pigment, Blood |
 | `lesnet/static/app/sw.js` | instant start and offline page |
 | `lesnet/spot.py` | the checker: `GET /ready` wakes the model, `POST /check` scores one photo |

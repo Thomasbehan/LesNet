@@ -8,7 +8,7 @@ const phone = !!window.lesnetPhone; if (phone) {
   let n = 0; const open = new Map(), text = (b) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
   const ask = (path, more) => new Promise((ok, no) => { open.set(++n, { ok, no }); lesnetPhone.postMessage(JSON.stringify({ id: n, path, ...more })); });
   lesnetPhone.onmessage = ({ data }) => { const d = JSON.parse(data), p = open.get(d.id); open.delete(d.id); if (p) d.status === 200 ? p.ok(d.body) : p.no(new Error("phone " + d.status)); };
-  window.askPhone = (path, rgb) => ask(path, rgb && { photo: text(rgb) }); window.lesnetSave = async (name, file) => ask("/save", { name, text: await file.text() });
+  window.askPhone = (path, rgb) => ask(path, rgb && { photo: text(rgb) }); window.lesnetSave = async (name, file) => ask("/save", { name, text: await file.text() }); window.lesnetBright = (on) => ask("/bright", { on }).catch(() => {});
 }
 const CHECKER = phone ? "phone" : TAG.dataset.check || location.origin;       // the server that scores a photo; it keeps nothing
 const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
@@ -66,7 +66,7 @@ const KIND = {
   object: ["That's not a skin spot", "I only understand close-ups of skin."], unreadable: ["Couldn't open that file", "Try a JPEG or PNG."],
 };
 const LAYERS = [
-  ["photo", "Photo", () => "As taken"],
+  ["photo", "Photo", (d, s) => s.way === "light" ? "As taken, with the light on" : "As taken"],
   ["view", "Enhanced", (d) => d.frames > 1 ? `${d.frames} frames merged to remove glare` : "Light evened, detail lifted"],
   ["relief", "3D", () => "Drag to turn. Height means darkness."],
   ["pigment", "Pigment", () => "Where brown pigment sits"],
@@ -186,11 +186,7 @@ function findSpot(px, w) {
   const T = 48, cx = (best.x + 0.5) * w, cy = (best.y + 0.5) * w, e = Array.from({ length: T }, (_, i) => { const a = i / T * Math.PI * 2, c = Math.cos(a), n = Math.sin(a); let far = 1; for (let r = 1; r < w / 2; r++) { const X = cx + c * r | 0, Y = cy + n * r | 0, k = Y * w + X; if (X < 0 || Y < 0 || X >= w || Y >= w) break; if (lab[k] === best.id && dev2[k] > cut) far = r; } return (far + 1) / w; }), mid = e.map((_, i) => [-3, -2, -1, 0, 1, 2, 3].map((d) => e[(i + d + T) % T]).sort((p, q) => p - q)[3]); e.splice(0, T, ...mid);   // furthest edge of the same blob, so shine inside a spot can't cut it short
   best.edge = e.map((_, i) => (e[(i + T - 2) % T] + e[(i + T - 1) % T] * 2 + e[i] * 3 + e[(i + 1) % T] * 2 + e[(i + 2) % T]) / 9); best.core = best.edge.reduce((q, r) => q + r * r, 0) / T * Math.PI; return best;       // outline, as distance from the middle at 48 angles
 }
-function stats(px, w) {                                                 // brightness, glare, sharpness
-  const g = new Float32Array(w * w); let mu = 0, hot = 0; for (let i = 0; i < w * w; i++) { g[i] = 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2]; mu += g[i]; if (px[i * 4 + 1] > 246) hot++; }
-  let s = 0, q = 0, n = 0; for (let y = 1; y < w - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w]; s += l; q += l * l; n++; }
-  return { mean: mu / (w * w), hot: hot / (w * w), sharp: q / n - (s / n) ** 2, g };
-}
+const blurry = (px) => LesNetCamera.study(px, M).clear < LesNetCamera.BLURRED, dark = (px) => LesNetCamera.study(px, M).mean < 55;
 const pads = {};                                                          // one reusable canvas per size: the scanner calls this many times a second
 const pixels = (src, sx, sy, sw, sh, w) => { const x = (pads[w] ||= canvas(w).getContext("2d", { willReadFrequently: true })); x.imageSmoothingQuality = "high"; x.fillStyle = "#b9a294"; x.fillRect(0, 0, w, w); x.drawImage(src, sx, sy, sw, sh, 0, 0, w, w); return x.getImageData(0, 0, w, w).data; };
 
@@ -238,14 +234,13 @@ async function home() {
 }
 
 // ------------------------------------------------------------------ live scanner
-let cam = null;
+const C = window.LesNetCamera;
 async function startScan() {
   engine.load().catch(() => {});
-  if (!navigator.mediaDevices?.getUserMedia) { $("#eye")?.classList.remove("open"); return $("#shoot").click(); }
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
-  catch (_) { return noCamera(); }
-  leave?.(); leave = null; scanner(stream);
+  if (!C || !navigator.mediaDevices?.getUserMedia) { $("#eye")?.classList.remove("open"); return $("#shoot").click(); }
+  const eye = new C.Eye($("#cam"));
+  try { if (!(await eye.open())) return; } catch (_) { eye.close(); return noCamera(); }
+  leave?.(); leave = null; scanner(eye);
 }
 async function noCamera() {
   screen(LENS, `<h1>Use your camera app</h1><p class="muted">Live scanning isn't available here.</p><ul class="facts" style="margin-top:14px"><li><strong>15 cm</strong>away, about a hand's width</li><li><strong>Bright</strong>daylight or a good lamp</li><li><strong>2 or 3</strong>photos, slightly different angles</li></ul>`,
@@ -255,68 +250,160 @@ async function noCamera() {
 // Spoken coaching, for spots you can't see while you hold the phone. Uses only voices stored on the device.
 const voice = { on: false, last: "", at: 0, say(t) { if (!this.on || !window.speechSynthesis || (t === this.last && performance.now() - this.at < 6000) || performance.now() - this.at < 1500) return; const v = speechSynthesis.getVoices().filter((q) => q.localService), pick = v.find((q) => q.lang.startsWith("en")) || v[0]; if (!pick) return; this.last = t; this.at = performance.now(); speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.voice = pick; u.lang = pick.lang; u.rate = 1.05; speechSynthesis.speak(u); } };
 try { voice.on = localStorage.getItem("lesnet-voice") === "1"; } catch (_) {}
-async function scanner(stream) {
-  const box = $("#scan"), v = $("#cam"), hud = $("#hud"), x = hud.getContext("2d"), say = $("#say"), done = $("#scan-done"), track = stream.getVideoTracks()[0];
-  box.hidden = false; v.srcObject = stream; await v.play().catch(() => {}); document.body.style.overflow = "hidden";
-  const ghost = target ? await loadImg(target.checks.at(-1).img).catch(() => null) : null, born = performance.now();
-  let alive = true, busy = false, good = 0, off = 0, prev = null, peak = 40, kind = null, looking = false, lastLook = 0, rest = performance.now() + 700, m = [0, 0, 0], shown = [0, 0, 0], flash = 0, sweep = null, arrow = null, lock = null, held = 0, screens = 0, ring = 0;
-  const caps = track.getCapabilities?.() || {}, lamp = $("#lamp"), talk = $("#voice"); lamp.hidden = !caps.torch; let lit = false; lamp.onclick = () => { lit = !lit; lamp.setAttribute("aria-pressed", lit); track.applyConstraints({ advanced: [{ torch: lit }] }).catch(() => {}); };
-  talk.hidden = !window.speechSynthesis; const vo = () => talk.setAttribute("aria-pressed", voice.on); vo(); talk.onclick = () => { voice.on = !voice.on; voice.last = ""; voice.at = -1e4; try { localStorage.setItem("lesnet-voice", voice.on ? "1" : "0"); } catch (_) {} vo(); voice.on ? voice.say("I'll guide you. " + say.innerText.split("\n")[0]) : speechSynthesis.cancel(); };
-  const geo = () => { const w = box.clientWidth, h = box.clientHeight, r = Math.min(w * 0.36, h * 0.25), cx = w / 2, cy = h * 0.49, k = Math.max(w / (v.videoWidth || 1), h / (v.videoHeight || 1)); const side = 2 * r / k; return { w, h, r, cx, cy, side, sx: v.videoWidth / 2 + (cx - w / 2) / k - side / 2, sy: v.videoHeight / 2 + (cy - h / 2) / k - side / 2 }; };
-  const grab = (n) => { const g = geo(); let f = null; try { f = new VideoFrame(v); return pixels(f, g.sx, g.sy, g.side, g.side, n); } catch (_) { return pixels(v, g.sx, g.sy, g.side, g.side, n); } finally { f?.close(); } };   // closing each frame keeps camera memory flat
+async function scanner(eye) {
+  const box = $("#scan"), v = $("#cam"), hud = $("#hud"), x = hud.getContext("2d"), say = $("#say"), done = $("#scan-done"), lamp = $("#lamp"), which = $("#which"), flip = $("#flip"), talk = $("#voice"), memory = new C.Memory();
+  box.hidden = false; document.body.style.overflow = "hidden";
+  const ghost = target ? await loadImg(target.checks.at(-1).img).catch(() => null) : null, born = performance.now(), clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+  let alive = true, busy = false, turning = false, focusing = false, good = 0, off = 0, prev = null, peak = 0, kind = null, looking = false, lastLook = 0, rest = performance.now() + 500, m = [0, 0, 0], shown = [0, 0, 0], flash = 0, sweep = null, arrow = null, lock = null, held = 0, screens = 0, ring = 0;
+  let soft = 0, again = 0, tries = 0, swapped = false, said = 0, least = 0.16, nearer = 0, hands = 0, sized = 0, gone = 0, touch = null, lightOn = false, dim = 0;
+
+  // ---- what the lens looks at. The app zooms and centres by itself, so the phone can stay far enough away to focus:
+  // most can't focus nearer than 10 to 15 cm, where a mole is only a speck without zoom.
+  const aim = { z: 1, x: 0.5, y: 0.5 }, goal = { z: 1, x: 0.5, y: 0.5 }, home = { x: 0.5, y: 0.5 };        // zoom, and the point of the picture shown in the middle of the lens
+  const geo = () => { const w = box.clientWidth, h = box.clientHeight, r = Math.min(w * 0.36, h * 0.25), vw = v.videoWidth || 1, vh = v.videoHeight || 1, k = Math.max(w / vw, h / vh); return { w, h, r, cx: w / 2, cy: h * 0.49, vw, vh, k, side: 2 * r / (k * aim.z) }; };
+  const most = (g) => Math.max(1, 2 * g.r / g.k / 280);                  // beyond this the lens would hold less detail than the model looks at
+  const cover = (g, p) => { p.z = clamp(p.z, 1, most(g)); const w = g.k * p.z * g.vw, h = g.k * p.z * g.vh; p.x = clamp(p.x, g.cx / w, 1 - (g.w - g.cx) / w); p.y = clamp(p.y, g.cy / h, 1 - (g.h - g.cy) / h); };      // the picture always fills the screen
+  const first = (g) => clamp(2 / eye.zoom, 1, most(g));
+  const start = (now) => { const g = geo(); goal.z = first(g); goal.x = 0.5; goal.y = 0.5 + (g.cy - g.h / 2) / (g.k * g.vh); cover(g, goal); Object.assign(home, { x: goal.x, y: goal.y }); if (now) Object.assign(aim, goal); };
+  const follow = (g, dx, dy) => { const far = g.r / (g.k * first(g)); goal.x = clamp(aim.x + dx * g.side / g.vw, home.x - far / g.vw, home.x + far / g.vw); goal.y = clamp(aim.y + dy * g.side / g.vh, home.y - far / g.vh, home.y + far / g.vh); cover(g, goal); };      // only what the person pointed at, not the next mark along
+  const mirror = () => eye.facing === "front";
+  const place = (g) => {                                                  // laid out whole: trimmed to the screen, the picture would show its cut edge when moved
+    const z = aim.z, W = `${g.vw * g.k}px`, H = `${g.vh * g.k}px`, X = g.cx - z * aim.x * g.vw * g.k, Y = g.cy - z * aim.y * g.vh * g.k; if (v.style.width !== W || v.style.height !== H) { v.style.width = W; v.style.height = H; }
+    v.style.transform = mirror() ? `translate(${g.w - X}px,${Y}px) scale(${-z},${z})` : `translate(${X}px,${Y}px) scale(${z})`;
+  };
+  const travelling = (g) => Math.abs(goal.z / aim.z - 1) > 0.03 || Math.hypot((goal.x - aim.x) * g.vw, (goal.y - aim.y) * g.vh) > g.side * 0.03;
+  const grab = (n, side = 0) => {                                         // side: at least this many of the camera's own pixels across
+    const g = geo(), d = clamp(side, g.side, Math.min(g.vw, g.vh)), a = [clamp(aim.x * g.vw - d / 2, 0, g.vw - d), clamp(aim.y * g.vh - d / 2, 0, g.vh - d), d, d, n]; let f = null;
+    try { f = new VideoFrame(v); return { px: pixels(f, ...a), side: d }; } catch (_) { return { px: pixels(v, ...a), side: d }; } finally { f?.close(); }      // closing each frame keeps camera memory flat
+  };
+  function read() {                                                       // one frame into memory
+    const now = performance.now(), { px, side } = grab(S), f = { ...C.study(px, S), px, side, t: now, way: lightOn ? "light" : "plain", still: 1 };
+    if (prev) { let d = 0; for (let i = 0; i < f.dim.length; i += 5) d += Math.abs(f.dim[i] - prev[i]); f.still = clamp(1.5 - d / (f.dim.length / 5) / Math.max(16, 0.8 * f.spread), 0, 1); } prev = f.dim; return memory.add(f);
+  }
+
   const tell = (a, b = "") => { const h = `<span>${esc(a)}</span>` + (b ? `<small>${esc(b)}</small>` : ""); if (say.dataset.h !== h) { say.dataset.h = h; say.innerHTML = h; } voice.say(a); };
-  const stop = () => { alive = false; track.stop(); stream.getTracks().forEach((t) => t.stop()); v.srcObject = null; box.hidden = true; document.body.style.overflow = ""; window.speechSynthesis?.cancel(); };
+  const away = () => `Hold it ${Math.max(mirror() ? 30 : 10, C.reach(eye.caps))} cm away`;
+
+  // ---- light: automatic, always on, or off. The front of a phone has no lamp, so there the screen turns white.
+  const MODES = ["auto", "on", "off"]; let mode = "auto"; try { mode = MODES.find((q) => q === localStorage.getItem("lesnet-light")) || "auto"; } catch (_) {}
+  const canLight = () => eye.hasLight || mirror();
+  async function light(on) { lightOn = on; if (eye.hasLight) return eye.light(on); const glow = on && mirror(); if (box.classList.contains("glow") !== glow) { box.classList.toggle("glow", glow); window.lesnetBright?.(glow); } }
+  lamp.onclick = () => { mode = MODES[(MODES.indexOf(mode) + 1) % 3]; try { localStorage.setItem("lesnet-light", mode); } catch (_) {} dim = 0; buttons(); memory.clear(); light(mode === "on"); };
+  function buttons() {
+    lamp.hidden = !canLight(); $("span", lamp).textContent = { auto: "Auto", on: "On", off: "Off" }[mode]; lamp.setAttribute("aria-label", "Light: " + mode); lamp.setAttribute("aria-pressed", mode === "on");
+    which.hidden = eye.list.length < 2; $("span", which).textContent = eye.which || 1; which.setAttribute("aria-label", `Change lens. Now lens ${eye.which} of ${eye.list.length}`);
+    flip.setAttribute("aria-label", mirror() ? "Use the back camera" : "Use the front camera");
+  }
+  talk.hidden = !window.speechSynthesis; const vo = () => talk.setAttribute("aria-pressed", voice.on); vo(); talk.onclick = () => { voice.on = !voice.on; voice.last = ""; voice.at = -1e4; try { localStorage.setItem("lesnet-voice", voice.on ? "1" : "0"); } catch (_) {} vo(); voice.on ? voice.say("I'll guide you. " + say.innerText.split("\n")[0]) : speechSynthesis.cancel(); };
+
+  // ---- changing camera
+  function begin() { goal.set = 0; memory.clear(); prev = lock = arrow = null; good = off = peak = soft = tries = 0; kind = null; rest = performance.now() + 400; start(true); buttons(); if (mode === "on") light(true); eye.track.onended = () => { if (alive && !turning) change(eye.facing); }; }
+  async function change(facing, id = null) {
+    if (turning) return; turning = true; await light(false);
+    try { await eye.open(facing, id); } catch (_) { try { await eye.open("back"); } catch (_) { if (alive) { stop(); noCamera(); } return; } } finally { turning = false; }
+    if (!alive) return eye.close(); begin();
+  }
+  flip.onclick = () => { swapped = false; change(mirror() ? "back" : "front"); };
+  which.onclick = async () => { swapped = true; await change(eye.facing, eye.next()); eye.remember(); };
+  Promise.all([eye.names("back"), eye.names("front")]).then(([a, b]) => { flip.hidden = !a.length || !b.length; });
+  const back = () => { if (document.visibilityState !== "visible" || !alive) return; if (eye.track?.readyState === "live") v.play().catch(() => {}); else change(eye.facing); }; document.addEventListener("visibilitychange", back);
+
+  const stop = () => { alive = false; light(false); eye.close(); box.hidden = true; box.classList.remove("glow"); v.removeAttribute("style"); document.body.style.overflow = ""; document.removeEventListener("visibilitychange", back); window.speechSynthesis?.cancel(); };
   $("#scan-x").onclick = () => { stop(); check.shots.length ? review() : home(); };
   done.hidden = true; done.onclick = () => { stop(); analyse(); };
-  $("#snap").onclick = () => burst();
+  $("#snap").onclick = () => take();
 
-  async function burst() {
-    if (busy || !v.videoWidth) return; busy = true; tell("Tilt slowly", "This removes the glare"); navigator.vibrate?.(20);
-    const f = [], true_ = Math.round(geo().side);
-    for (let i = 0; i < 6; i++) { f.push(grab(S)); sweep = (i + 1) / 6; await wait(190); }
-    const sharp = f.map((p) => stats(p, S).sharp), b = sharp.indexOf(Math.max(...sharp)); f.unshift(f.splice(b, 1)[0]);
-    const im = canvas(M), t = toCanvas(f[0], S), ix = im.getContext("2d"); ix.imageSmoothingQuality = "high"; ix.drawImage(t, 0, 0, M, M);
-    check.shots.push({ frames: f, side: true_, px: ix.getImageData(0, 0, M, M).data, photo: t }); navigator.vibrate?.([30, 40, 30]);
-    flash = performance.now(); sweep = null; const n = check.shots.length; done.hidden = false; done.textContent = "Check"; done.setAttribute("aria-label", `Check ${n} ${n === 1 ? "scan" : "scans"}`);
-    if (n >= 3) { tell("That's all I need"); await wait(500); stop(); return analyse(); }
-    tell(n === 1 ? "Got it. New angle" : "One more?", n === 1 ? "Or check this one now" : "Or check these now"); rest = performance.now() + 2600; good = 0; busy = false;
+  // ---- focus. Autofocus runs by itself; this helps when it settles on the wrong distance, and after a tap.
+  async function refocus() {
+    if (focusing || turning) return; focusing = true; tries++; tell("Focusing", "Keep it there"); const look = async () => alive ? read().clear : 0;
+    await eye.refocus(look).catch(() => {}); focusing = false; again = performance.now() + (eye.held ? 500 : 2500); soft = 0;
   }
-  function coach() {
-    if (!v.videoWidth || busy) return; const px = grab(128), s = stats(px, 128), spot = findSpot(px, 128);
-    let move = 0; if (prev) { for (let i = 0; i < s.g.length; i += 5) move += Math.abs(s.g[i] - prev[i]); move /= s.g.length / 5; } prev = s.g; peak = Math.max(peak * 0.995, s.sharp);
-    const light = s.mean < 60 ? s.mean / 90 : s.hot > 0.05 ? 0.5 : 1, focus = Math.min(1, s.sharp / (peak * 0.62)) * (s.sharp < 14 ? 0.5 : 1), still = Math.max(0, Math.min(1, 1.5 - move / 14)); m = [light, focus, still]; arrow = null;
-    const real = spot && spot.area > 0.008 && kind !== "object" && kind !== "screen" && kind !== "bare"; if (real) { held = performance.now(); if (lock) { lock.tx = spot.x; lock.ty = spot.y; lock.te = spot.edge; } else lock = { x: spot.x, y: spot.y, e: spot.edge.map((r) => r * 1.9), tx: spot.x, ty: spot.y, te: spot.edge, a: 0 }; } else if (performance.now() - held > 450) lock = null;
-    if (engine.ready && !looking && spot && performance.now() - lastLook > (kind === "spot" ? 8000 : 3500)) { looking = true; const p5 = grab(S), g = geo(); engine.call("analyse", grab(M), M, p5, g.side).then((r) => { screens = r.kind === "screen" ? screens + 1 : 0; if (r.kind !== "screen" || screens > 1) kind = r.kind; }).catch(() => {}).finally(() => { looking = false; lastLook = performance.now(); }); }
-    if (performance.now() < rest) return; let msg = null;
+  async function another() {                                              // still blurred: see whether a different lens does better, once
+    swapped = true; const was = eye.id, before = peak, to = eye.next(); if (!to || mirror()) return;
+    tell("Trying another lens"); await change("back", to); const t = performance.now(); let best = 0; while (alive && performance.now() - t < 1500) { best = Math.max(best, read().clear); await wait(90); }
+    if (alive && best < Math.max(before * 1.2, C.SHARP * 0.8)) await change("back", was);
+  }
+  const pts = new Map(); let gap = 0, pinched = false; const span = () => { const [a, b] = [...pts.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  hud.onpointerdown = (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); hud.setPointerCapture?.(e.pointerId); pinched = pts.size > 1; if (pinched) gap = span(); };
+  hud.onpointermove = (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size !== 2) return; const n = span(); goal.z *= n / (gap || n); gap = n; cover(geo(), goal); aim.z = goal.z; hands = performance.now() + 8000; memory.clear(); };
+  hud.onpointercancel = (e) => { pts.delete(e.pointerId); };
+  hud.onpointerup = (e) => {
+    const p = pts.get(e.pointerId); pts.delete(e.pointerId); if (!p || pinched || busy) { if (!pts.size) pinched = false; return; }
+    const g = geo(), X = mirror() ? g.w - p[0] : p[0]; goal.x = aim.x + (X - g.cx) / (g.k * aim.z * g.vw); goal.y = aim.y + (p[1] - g.cy) / (g.k * aim.z * g.vh); cover(g, goal); Object.assign(home, { x: goal.x, y: goal.y });
+    touch = { x: p[0], y: p[1], t: performance.now() }; hands = performance.now() + 900; memory.clear(); if (eye.canFocus) refocus(); else { tell("Moved to that spot", "Blurred? Move back a little"); rest = performance.now() + 1500; }
+  };
+
+  // ---- the photo. It is already in memory when the button is pressed: the sharpest of the last second.
+  const photo = (f) => { const t = toCanvas(f.px, S), c = canvas(M), k = c.getContext("2d"); k.imageSmoothingQuality = "high"; k.drawImage(t, 0, 0, M, M); return { frames: memory.like(f).map((q) => q.px), side: Math.round(f.side), px: k.getImageData(0, 0, M, M).data, photo: t, way: f.way }; };
+  async function take() {
+    if (busy || turning || !v.videoWidth) return; busy = true; const now = flash = performance.now(), n = check.shots.length + 1; navigator.vibrate?.(30);
+    tell(n === 1 ? "Got it. New angle" : n === 2 ? "One more?" : "That's all I need", n === 1 ? "Or check this one now" : n === 2 ? "Or check these now" : "");
+    await new Promise(requestAnimationFrame); if (!alive) return;            // the answer to the press comes first, the work after
+    read(); const f = memory.best(now + 50), shot = { ...photo(f), wide: grab(S, 620) }; check.shots.push(shot); if (f.clear >= C.SHARP) eye.remember();
+    done.hidden = false; done.textContent = "Check"; done.setAttribute("aria-label", `Check ${n} ${n === 1 ? "scan" : "scans"}`);
+    await more(shot, f); if (!alive) return; if (n >= 3) { await wait(250); if (!alive) return; stop(); return analyse(); }
+    memory.clear(); prev = null; rest = performance.now() + 1500; good = 0; busy = false;
+  }
+  // Straight after, the same spot with the light on, and once darker if it was glary. Whichever is clearest is used.
+  async function more(shot, plain) {
+    const tryWith = async (set, unset, way) => {
+      const t = performance.now(), before = memory.all.at(-1)?.mean ?? plain.mean; memory.clear(); prev = null; await set(); let since = 0;
+      while (alive && performance.now() - t < 650) { const f = { ...read(), way }; memory.all[memory.all.length - 1] = f; if (!since && Math.abs(f.mean - before) > 6) since = performance.now(); if (!since || performance.now() - since < 120) memory.all.pop(); else if (memory.all.length > 2) break; sweep = Math.min(1, (performance.now() - t) / 500); await wait(25); }
+      const f = memory.best(performance.now()), made = f && photo(f); await unset(); return f && { ...f, made };
+    };
+    const lightened = mode === "auto" && canLight() && !lightOn ? await tryWith(() => light(true), () => light(false), "light") : null;
+    const dimmed = alive && eye.canDim && plain.hot > 0.03 ? await tryWith(() => eye.dim(true), () => eye.dim(false), "plain") : null;
+    sweep = null; const best = C.choose(plain, lightened, dimmed); if (best.made && alive) Object.assign(shot, best.made);
+  }
+
+  async function coach() {
+    const now = performance.now(), g = geo(), f = read(), spot = findSpot(f.small, 128), size = spot ? 2 * Math.sqrt(spot.area / Math.PI) : 0, moving = travelling(g); peak = Math.max(peak * 0.995, f.clear);
+    const bright = f.mean < 60 ? f.mean / 90 : f.hot > 0.05 ? 0.5 : 1, focus = Math.min(1, 0.8 * f.clear / (tries > 1 ? clamp(peak * 0.9, C.SHARP * 0.75, C.SHARP) : C.SHARP)); m = [bright, focus, f.still]; arrow = null;
+    if (f.mean < 50 && mode === "auto" && canLight() && !lightOn && ++dim > 4) { light(true); memory.clear(); rest = now + 400; }
+    const vague = f.clear < C.BLURRED, real = spot && !vague && spot.area > 0.004 && kind !== "object" && kind !== "screen" && kind !== "bare";
+    if (real) { held = now; const at = { tx: aim.x * g.vw + spot.x * g.side, ty: aim.y * g.vh + spot.y * g.side, te: spot.edge.map((r) => r * g.side) }; lock = lock ? Object.assign(lock, at) : { x: at.tx, y: at.ty, e: at.te.map((r) => r * 1.9), ...at, a: 0 }; }      // in the picture's own pixels, so the outline stays on the spot while the view moves else if (now - held > 450) lock = null;
+    if (engine.ready && !looking && spot && !moving && now - lastLook > (kind === "spot" ? 8000 : 3500)) { looking = true; const wide = grab(S, 620); engine.call("analyse", pixels(toCanvas(f.px, S), 0, 0, S, S, M), M, wide.px, wide.side).then((r) => { screens = r.kind === "screen" ? screens + 1 : 0; if (r.kind !== "screen" || screens > 1) kind = r.kind; }).catch(() => {}).finally(() => { looking = false; lastLook = performance.now(); }); }
+    if (real && now > hands && !moving) {                                 // bring the spot to the middle, at about half the lens
+      const far = Math.hypot(spot.x, spot.y), wrong = size < 0.3 || size > 0.62; sized = wrong || far > 0.08 ? sized + 1 : 0; gone = now;
+      if (sized > 1) { const was = { ...goal }; if (wrong) goal.z = aim.z * 0.44 / size; follow(g, spot.x, spot.y); sized = 0; if (Math.abs(goal.z / was.z - 1) > 0.05 || Math.hypot((goal.x - was.x) * g.vw, (goal.y - was.y) * g.vh) > g.side * 0.05) { memory.clear(); prev = null; } }
+    } else if (!spot && now > hands && now - gone > 2500 && gone) { gone = 0; start(false); }
+    if (focus < 0.8 && f.still > 0.5 && bright > 0.6 && !moving) { soft ||= now; if (now - soft > (eye.held ? 250 : 600) && now > again) { if (tries > 3 && !swapped && eye.list.length > 1) another(); else if (eye.canFocus) { if (tries % 4 === 3) await eye.relax(); refocus(); } else tries++, again = now + 1200; } } else soft = 0;
+    const refocusing = !tries || (eye.held && !eye.nearest && tries < 3) ? ["Focusing", "Keep it there"] : ["Move back a little", `${away()}. I'll zoom in`];
+    if (now < rest || focusing || turning) return; let msg = null; const ax = spot ? spot.x * (mirror() ? -1 : 1) : 0;
     if (kind === "screen") msg = ["That looks like a screen", "Point at real skin"];
     else if (kind === "object") msg = ["I can't see skin yet", "Point the lens at the spot"];
-    else if (light < 0.75) msg = s.hot > 0.05 ? ["Too much glare", "Tilt a little"] : ["Too dark", caps.torch ? "Tap Light" : "Find a brighter spot"];
+    else if (bright < 0.75) msg = f.hot > 0.05 ? ["Too much glare", "Tilt a little"] : ["Too dark", canLight() && mode === "off" ? "Turn the light on" : "Find a brighter spot"];
+    else if (spot && vague) msg = refocusing;
     else if (!spot && kind === "spot") msg = ["Move back a little", "I need to see its edges"];
-    else if (!spot || kind === "bare") msg = ["Put one spot in the lens"];
-    else if (spot.area < 0.02) msg = ["Move closer", "Fill about half the lens"];
+    else if (!spot || kind === "bare") msg = ["Put one spot in the lens", away()];
+    else if (moving) return;
+    else if (size < least) { nearer ||= now; if (now - nearer > 2500 || (f.clear < C.SHARP * 0.8 && now - nearer > 600)) least = 0.07; msg = ["Move a little closer"]; }      // a tiny spot: as close as this lens can go will do
     else if (spot.area > 0.62) msg = ["Move back a little", "I need to see its edges"];
-    else if (Math.hypot(spot.x, spot.y) > 0.17) { arrow = Math.atan2(spot.y, spot.x); msg = [`Move ${Math.abs(spot.x) > Math.abs(spot.y) ? (spot.x > 0 ? "right" : "left") : spot.y > 0 ? "down" : "up"} a little`, "Bring it to the middle"]; }
-    else if (focus < 0.8) msg = ["Not sharp yet", "Move back slightly"];
-    else if (still < 0.7) msg = ["Hold still"];
-    if (msg) { good = Math.max(0, good - 1); if (++off > 2) { good = 0; tell(...msg); } } else { off = 0; good++; tell("Locked on. Hold it there"); if (good >= 5) burst(); }
+    else if (Math.hypot(spot.x, spot.y) > 0.2) { arrow = Math.atan2(spot.y, ax); msg = [`Move ${Math.abs(ax) > Math.abs(spot.y) ? (ax > 0 ? "right" : "left") : spot.y > 0 ? "down" : "up"} a little`, "Bring it to the middle"]; }
+    else if (focus < 0.8) msg = refocusing;
+    else if (f.still < 0.6) msg = ["Hold still"];
+    if (msg) { good = Math.max(0, good - 1); if (++off > 3) { good = 0; if (now - said > 700) { if (say.firstChild?.textContent !== msg[0]) said = now; tell(...msg); } } } else { off = 0; good++; tell("Locked on. Hold it there"); if (good >= 4) take(); }
   }
   const R = rays(1.16, 0.13, 0.1);
   function draw() {
-    if (!alive) return; const d = Math.min(2, devicePixelRatio || 1), g = geo(), now = performance.now(); if (hud.width !== (g.w * d | 0) || hud.height !== (g.h * d | 0)) { hud.width = g.w * d; hud.height = g.h * d; }
+    if (!alive) return; const d = Math.min(2, devicePixelRatio || 1), now = performance.now(); for (const k of ["z", "x", "y"]) aim[k] = calm || Math.abs(goal[k] - aim[k]) < 1e-4 ? goal[k] : aim[k] + (goal[k] - aim[k]) * 0.16;
+    const g = geo(); if (v.videoWidth) cover(g, aim); const glow = box.classList.contains("glow"), ink = glow ? "8,36,63" : "255,255,255", mx = mirror() ? -1 : 1; if (v.videoWidth) place(g); if (hud.width !== (g.w * d | 0) || hud.height !== (g.h * d | 0)) { hud.width = g.w * d; hud.height = g.h * d; }
     const open = calm ? 1 : 1 - (1 - Math.min(1, (now - born) / 650)) ** 4, r = g.r * (2.3 - 1.3 * open), at = (p) => [g.cx + p[0], g.cy + p[1]];      // the lens closes in as the camera opens
-    x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, g.w, g.h); x.fillStyle = "rgba(3,16,32,.74)"; x.beginPath(); x.rect(0, 0, g.w, g.h); x.moveTo(g.cx + r, g.cy); x.arc(g.cx, g.cy, r, 0, Math.PI * 2, true); x.fill();
-    if (ghost && !busy) { x.save(); x.globalAlpha = 0.34; x.beginPath(); x.arc(g.cx, g.cy, g.r, 0, 7); x.clip(); x.drawImage(ghost, g.cx - g.r, g.cy - g.r, g.r * 2, g.r * 2); x.restore(); }
+    x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, g.w, g.h); x.fillStyle = glow ? "#fff" : "rgba(3,16,32,.74)"; x.beginPath(); x.rect(0, 0, g.w, g.h); x.moveTo(g.cx + r, g.cy); x.arc(g.cx, g.cy, r, 0, Math.PI * 2, true); x.fill();
+    if (ghost && !busy) { x.save(); x.globalAlpha = 0.34; x.beginPath(); x.arc(g.cx, g.cy, g.r, 0, 7); x.clip(); x.translate(g.cx, g.cy); x.scale(mx, 1); x.drawImage(ghost, -g.r, -g.r, g.r * 2, g.r * 2); x.restore(); }
     const rise = x.createLinearGradient(g.cx - r * 0.3, g.cy - r, g.cx + r * 0.3, g.cy + r); rise.addColorStop(0, "#ffc800"); rise.addColorStop(0.5, "#ff8f3f"); rise.addColorStop(1, "#ff5f4c");
-    x.strokeStyle = x.fillStyle = rise; x.lineWidth = 4; ring += ((busy || good ? 1 : 0) - ring) * 0.12; for (const [ink, al] of [["#fff", 1 - ring], [rise, ring]]) { if (al < 0.02) continue; x.globalAlpha = al; x.strokeStyle = ink; x.beginPath(); x.arc(g.cx, g.cy, r + 3, 0, 7); x.stroke(); } x.globalAlpha = 1;      // white while looking, sunrise once locked on
-    x.lineCap = "round"; x.lineWidth = r * 0.105;                         // four capsules each for light, focus and steadiness; all twelve fill during the capture
-    for (let i = 0; i < 12; i++) { const k = i / 4 | 0; if (i % 4 === 0) shown[k] += (m[k] - shown[k]) * 0.1; const on = sweep != null ? Math.max(0, Math.min(1, sweep * 12 - i)) : Math.max(0, Math.min(1, shown[k] / 0.8 * 4 - i % 4)), [a, b, c, e] = R[i].map((q) => q * r); x.strokeStyle = "rgba(255,255,255,.2)"; x.beginPath(); x.moveTo(...at([a, b])); x.lineTo(...at([c, e])); x.stroke(); if (on > 0.03) { x.strokeStyle = "#fff"; x.beginPath(); x.moveTo(...at([a, b])); x.lineTo(...at([a + (c - a) * on, b + (e - b) * on])); x.stroke(); } }
-    if (lock && !busy) { const q = lock; q.a = Math.min(1, q.a + 0.06); q.x += (q.tx - q.x) * 0.16; q.y += (q.ty - q.y) * 0.16; q.e = q.e.map((e, i) => e + (q.te[i] - e) * 0.14); const path = new Path2D(loop(q.e.map((e, i) => { const a = i / q.e.length * Math.PI * 2; return [g.cx + (q.x + Math.cos(a) * e) * 2 * g.r, g.cy + (q.y + Math.sin(a) * e) * 2 * g.r]; }))); x.save(); x.beginPath(); x.arc(g.cx, g.cy, g.r * 0.98, 0, 7); x.clip(); x.lineJoin = "round"; x.strokeStyle = `rgba(4,24,46,${0.4 * q.a})`; x.lineWidth = 6; x.stroke(path); x.strokeStyle = `rgba(255,255,255,${0.95 * q.a})`; x.lineWidth = 2.4; x.stroke(path); x.restore(); }
-    x.font = "600 15px 'Roboto Flex', Roboto, system-ui, sans-serif"; x.textAlign = "center"; const y = Math.min(g.cy + g.r * 1.36 + 34, g.h - 128); ["Light", "Focus", "Steady"].forEach((t, i) => { const X = g.cx + (i - 1) * 94, ok = shown[i] > 0.75; x.fillStyle = ok ? "#fff" : "rgba(255,255,255,.6)"; x.fillText((ok ? "✓ " : "") + t, X, y); });
+    x.strokeStyle = x.fillStyle = rise; x.lineWidth = 4; ring += ((busy || good ? 1 : 0) - ring) * 0.12; for (const [c, al] of [[`rgb(${ink})`, 1 - ring], [rise, ring]]) { if (al < 0.02) continue; x.globalAlpha = al; x.strokeStyle = c; x.beginPath(); x.arc(g.cx, g.cy, r + 3, 0, 7); x.stroke(); } x.globalAlpha = 1;      // plain while looking, sunrise once locked on
+    x.lineCap = "round"; x.lineWidth = r * 0.105;                         // four capsules each for light, focus and steadiness; all twelve fill while the light is on
+    for (let i = 0; i < 12; i++) { const k = i / 4 | 0; if (i % 4 === 0) shown[k] += (m[k] - shown[k]) * 0.1; const on = sweep != null ? clamp(sweep * 12 - i, 0, 1) : clamp(shown[k] / 0.8 * 4 - i % 4, 0, 1), [a, b, c, e] = R[i].map((q) => q * r); x.strokeStyle = `rgba(${ink},.2)`; x.beginPath(); x.moveTo(...at([a, b])); x.lineTo(...at([c, e])); x.stroke(); if (on > 0.03) { x.strokeStyle = `rgb(${ink})`; x.beginPath(); x.moveTo(...at([a, b])); x.lineTo(...at([a + (c - a) * on, b + (e - b) * on])); x.stroke(); } }
+    if (lock && !busy) { const q = lock, n = g.k * aim.z; q.a = Math.min(1, q.a + 0.06); q.x += (q.tx - q.x) * 0.16; q.y += (q.ty - q.y) * 0.16; q.e = q.e.map((e, i) => e + (q.te[i] - e) * 0.14); const path = new Path2D(loop(q.e.map((e, i) => { const a = i / q.e.length * Math.PI * 2; return [g.cx + mx * (q.x - aim.x * g.vw + Math.cos(a) * e) * n, g.cy + (q.y - aim.y * g.vh + Math.sin(a) * e) * n]; }))); x.save(); x.beginPath(); x.arc(g.cx, g.cy, g.r * 0.98, 0, 7); x.clip(); x.lineJoin = "round"; x.strokeStyle = `rgba(4,24,46,${0.4 * q.a})`; x.lineWidth = 6; x.stroke(path); x.strokeStyle = `rgba(255,255,255,${0.95 * q.a})`; x.lineWidth = 2.4; x.stroke(path); x.restore(); }
+    x.font = "600 15px 'Roboto Flex', Roboto, system-ui, sans-serif"; x.textAlign = "center"; const y = Math.min(g.cy + g.r * 1.36 + 34, g.h - 128); ["Light", "Focus", "Steady"].forEach((t, i) => { const X = g.cx + (i - 1) * 94, ok = shown[i] > 0.75; x.fillStyle = `rgba(${ink},${ok ? 1 : 0.6})`; x.fillText((ok ? "✓ " : "") + t, X, y); });
     if (arrow != null) { x.save(); x.translate(g.cx, g.cy); x.rotate(arrow); x.strokeStyle = "#fff"; x.lineWidth = 7; x.lineJoin = "round"; const n = g.r * (0.74 + 0.05 * Math.sin(now / 160)); x.beginPath(); x.moveTo(n, -15); x.lineTo(n + 16, 0); x.lineTo(n, 15); x.stroke(); x.restore(); }
+    if (touch) { const t = (now - touch.t) / 700; if (t >= 1) touch = null; else { x.strokeStyle = `rgba(255,200,0,${1 - t * t})`; x.lineWidth = 3; x.beginPath(); x.arc(touch.x, touch.y, 40 - 12 * (1 - (1 - Math.min(1, t * 2.5)) ** 3), 0, 7); x.stroke(); } }
     const f = (now - flash) / 350; if (flash && f < 1) { x.fillStyle = `rgba(255,255,255,${0.7 * (1 - f)})`; x.beginPath(); x.arc(g.cx, g.cy, g.r, 0, 7); x.fill(); }
     requestAnimationFrame(draw);
   }
-  tell("Put one spot in the lens", ghost ? "Line it up with last time" : ""); draw(); while (alive) { coach(); await wait(170); }
+  begin(); tell("Put one spot in the lens", ghost ? "Line it up with last time" : away()); draw();
+  while (alive) { const t = performance.now(); if (v.videoWidth && !busy && !turning && !focusing) { if (!goal.set) { goal.set = 1; start(true); } await coach(); } await wait(clamp(100 - (performance.now() - t), 30, 100)); }
 }
 
 // ------------------------------------------------------------------ photos from files: centre and zoom, with the spot found for you
@@ -335,16 +422,15 @@ async function addImage(img) {
 const fit = (s) => { const m = Math.min(s.src.width, s.src.height); s.side = Math.max(m * 0.12, Math.min(m, s.side)); s.cx = Math.max(s.side / 2, Math.min(s.src.width - s.side / 2, s.cx)); s.cy = Math.max(s.side / 2, Math.min(s.src.height - s.side / 2, s.cy)); };
 function cut(s) { const a = [s.src, s.cx - s.side / 2, s.cy - s.side / 2, s.side, s.side]; const p = pixels(...a, S); s.frames = [p]; s.px = pixels(...a, M); s.photo = toCanvas(p, S); s.r = s.d = null; }
 function hint(s) {
-  const q = stats(s.px, M), f = findSpot(pixels(s.photo, 0, 0, S, S, 128), 128);
-  if (q.mean < 55) return ["Quite dark", "Daylight works better."];
-  if (q.sharp < BLUR) return ["Looks blurry", "Tap the spot to focus, or move back."];
+  const f = findSpot(pixels(s.photo, 0, 0, S, S, 128), 128);
+  if (dark(s.px)) return ["Quite dark", "Daylight works better."];
+  if (blurry(s.px)) return ["Looks blurry", "Take it again from a little further back."];
   if (s.side < 200) return ["Not much detail", "Take it closer instead of zooming."];
   if (!f) return ["I can't pick out a spot", "Drag it to the middle."];
   if (f.area < 0.02) return ["Looks small", "Zoom in a little."];
   if (f.many) return ["More than one spot", "Zoom in on the one you want."];
   return null;
 }
-const BLUR = 5;
 const dotAt = (i, label, on, cls = "") => { const a = (122 + i * 15) * Math.PI / 180; return `<button data-i="${i}" aria-label="${label}" aria-pressed="${on}" class="${cls}" style="--cx:${Math.cos(a).toFixed(3)};--sy:${Math.sin(a).toFixed(3)}"></button>`; };
 function review(at = 0, bad = 0) {
   if (!check.shots.length) return home(); const s = check.shots[at], movable = !!s.src;
@@ -380,7 +466,7 @@ async function analyse() {
     for (const [i, s] of c.shots.entries()) {
       if (on) cap(c.shots.length > 1 ? `Photo ${i + 1} of ${c.shots.length}` : "Looking closely");
       s.d ||= await engine.call("derm", s.frames, S); if (on && i) { lens.show(s.photo, true); lens.trace(pixels(s.photo, 0, 0, S, S, 128), 128); } frac = 0.3 + 0.7 * (i + 0.5) / c.shots.length;
-      s.r ||= await engine.call("analyse", s.px, M, s.frames[0], s.side); frac = 0.3 + 0.7 * (i + 1) / c.shots.length;
+      s.r ||= await engine.call("analyse", s.px, M, s.wide?.px || s.frames[0], s.wide?.side || s.side); frac = 0.3 + 0.7 * (i + 1) / c.shots.length;
     }
     c.done = await engine.call("combine", c.shots.map((s) => s.r), !!c.force); ready = true; if (!on) return;
     if (!c.done.valid) return refuse(c.done.why); cap("Done"); btn.disabled = false; name(); move(btn, [{ transform: "scale(.94)" }, { transform: "scale(1)" }]); btn.onclick = result;
@@ -398,7 +484,7 @@ function refuse(why) {
 function judge(c) {
   const d = c.done, red = ["changed", "bleeds", "odd", "site"].filter((k) => c.signs.has(k)), fast = c.signs.has("fast");
   if (fast || d.soon || (d.flagged && red.length)) return "soon"; if (d.flagged || red.length) return "check";
-  return c.force || d.used < 1 || c.shots.every((s) => stats(s.px, M).sharp < BLUR || stats(s.px, M).mean < 55) ? "unsure" : "low";     // a poor photo never earns a reassuring answer
+  return c.force || d.used < 1 || c.shots.every((s) => blurry(s.px) || dark(s.px)) ? "unsure" : "low";     // a poor photo never earns a reassuring answer
 }
 const VERDICT = {
   soon: ["Get this seen soon", "Contact a doctor this week and show them this."],
@@ -415,7 +501,7 @@ function why(c, level) {
 function result() {
   const c = check, d = c.done, level = judge(c), top = d.dx.slice(0, 3), low = level === "low", benignTop = ["nevus", "seborrheic keratosis", "other harmless spot"].includes(top[0].label); let at = 0, layer = "photo";
   const notes = []; if (!d.sameSpot) notes.push(["These may be different spots", "Check one spot at a time."]); if (d.used < c.shots.length) notes.push([`${c.shots.length - d.used} photo${c.shots.length - d.used > 1 ? "s" : ""} left out`, "Didn't look like a close-up of a spot."]); if (c.force) notes.push(["Trust this less", "The photo didn't look like a skin spot."]);
-  if (c.shots.some((s) => stats(s.px, M).sharp < BLUR)) notes.push(["Blurry photo", "A sharper one could change this."]);
+  if (c.shots.some((s) => blurry(s.px))) notes.push(["Blurry photo", "A sharper one could change this."]);
   if (target && c.shots[0].r && target.checks.at(-1).id && target.checks.at(-1).by === d.model) { let s = 0; const q = target.checks.at(-1).id; for (let i = 0; i < q.length; i++) s += q[i] * c.shots[0].r.id[i]; if (s < d.same) notes.push([`Is this “${esc(target.name)}”?`, "It looks different from last time. If it has changed this much, have it seen."]); }
   if (d.melFlag && top[0].label !== "melanoma") notes.unshift(["Melanoma can't be ruled out", "Let a doctor decide, whatever the matches say."]);
   const step = { low: 0, check: 1, soon: 2 }[level], layers = LAYERS.filter((l) => l[0] !== "relief" || relief());
@@ -427,7 +513,7 @@ function result() {
     <button class="link" id="new" style="margin-top:14px">Check another spot</button><div id="copied"></div>`,
     { flow: true, big: true, tone: level, acts: `<button class="btn go" id="save">${target ? "Add to timeline" : "Track it"}</button><button class="btn" id="copy">Copy for a doctor</button>` });
   const lens = new Lens($("#eye")), halo = $(".halo"), src = (s, l) => l === "photo" || l === "relief" ? s.photo : l === "focus" ? focusLayer(s.photo, s.r.focus) : toCanvas(s.d[l], S);
-  const show = (w) => { const s = c.shots[at]; if (layer === "relief") lens.turn(pixels(s.photo, 0, 0, S, S, 128), toCanvas(s.d.view, S)); else if (layer === "photo") lens.show(s.photo, w); else lens.compare(s.photo, src(s, layer), "Compare with your photo", layer === "view" ? 0.5 : 0.08); cap(LAYERS.find((l) => l[0] === layer)[2](s.d)); $$("[data-l]").forEach((q) => { const me = q.dataset.l === layer; q.setAttribute("aria-pressed", me); if (me) { halo.style.setProperty("--x", q.offsetLeft + q.offsetWidth / 2 - halo.offsetWidth / 2 + "px"); if (!halo.classList.contains("on")) { halo.offsetWidth; halo.classList.add("on"); } } }); $$("[data-i]").forEach((q) => q.setAttribute("aria-pressed", +q.dataset.i === at)); };
+  const show = (w) => { const s = c.shots[at]; if (layer === "relief") lens.turn(pixels(s.photo, 0, 0, S, S, 128), toCanvas(s.d.view, S)); else if (layer === "photo") lens.show(s.photo, w); else lens.compare(s.photo, src(s, layer), "Compare with your photo", layer === "view" ? 0.5 : 0.08); cap(LAYERS.find((l) => l[0] === layer)[2](s.d, s)); $$("[data-l]").forEach((q) => { const me = q.dataset.l === layer; q.setAttribute("aria-pressed", me); if (me) { halo.style.setProperty("--x", q.offsetLeft + q.offsetWidth / 2 - halo.offsetWidth / 2 + "px"); if (!halo.classList.contains("on")) { halo.offsetWidth; halo.classList.add("on"); } } }); $$("[data-i]").forEach((q) => q.setAttribute("aria-pressed", +q.dataset.i === at)); };
   const thumbs = () => $$("[data-l]").forEach((q) => { const s = c.shots[at], l = q.dataset.l; let k; if (l === "relief") { const m = relief(); m.set(pixels(s.photo, 0, 0, S, S, 128), s.photo); m.draw(0.5, 0.95); k = small(m.c); } else k = small(src(s, l)); $("canvas", q)?.remove(); q.prepend(k); });
   thumbs(); $$("[data-l]").forEach((q) => q.onclick = () => { layer = q.dataset.l; show(true); }); $$("[data-i]").forEach((q) => { q.append(small(c.shots[+q.dataset.i].photo)); q.onclick = () => { at = +q.dataset.i; thumbs(); show(true); }; }); show(); setTimeout(() => { if (lens.el.isConnected && layer === "photo") { layer = "view"; show(true); } }, calm ? 0 : 900);
   $("#new").onclick = () => { target = null; home(); }; $("#save").onclick = () => target ? addCheck(target, c, level) : saveNew(c, level);

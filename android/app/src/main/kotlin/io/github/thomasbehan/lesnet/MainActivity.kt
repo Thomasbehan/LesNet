@@ -153,6 +153,10 @@ class MainActivity : ComponentActivity() {
                     say(if (e is IllegalArgumentException) 400 else 503, null)
                 }
             }
+            "/bright" -> runOnUiThread {                                 // the front camera has no lamp: the screen lights the skin
+                window.attributes = window.attributes.apply { screenBrightness = if (ask.optBoolean("on")) 1f else -1f }
+                say(200, null)
+            }
             else -> say(404, null)
         }
     }
