@@ -17,6 +17,8 @@ picture layer and keeps the tracker. The server does one thing: it scores a smal
    original photo.
 5. **Track.** Spots are pinned to a body map per person and compared date to date. They are stored in the
    browser's own database, with a backup file for moving or keeping them. No change in size is given; see below.
+   A save waits until the photo is on the disk. If a record is damaged all the same, by a phone losing power for example, the
+   others still open and the app says one was lost.
 6. **Come back.** The Android app sends a reminder at ten in the morning on the day a spot is due, and sets it again
    after a restart. The website offers a calendar file, because reminding a phone reliably would need a server that keeps a
    list of people. Neither says whose spot it is or where. The calendar file hasn't been tried on a real iPhone.
@@ -214,6 +216,7 @@ the app and installing it again. An iPhone version needs a Mac and an Apple deve
 |---|---|
 | `lesnet/static/app/app.js` | screens, scanner, tracker, motion |
 | `lesnet/static/app/words.js` | picks the language and swaps the text; `words-de.js`, `-es`, `-fr`, `-it` and `-pt` hold the translations |
+| `lesnet/static/app/store.js` | the tracker's storage on the device |
 | `lesnet/static/app/lock.js` | the lock on My spots |
 | `lesnet/static/app/report.js` | the summary for a doctor, as a page and as text |
 | `lesnet/static/app/remind.js` | when each spot is due another look, and the calendar file that says so |
