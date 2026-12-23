@@ -11,13 +11,14 @@
   const left = (s, now = Date.now()) => Math.round((morning(next(s)) - morning(now)) / DAY);
 
   const two = (n) => String(n).padStart(2, "0"), date = (d) => `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}`;
-  function calendar(s, site, now = Date.now()) {
+  function calendar(s, site, now = Date.now(), say = (t) => t) {
     const at = next(s); if (at <= now) { at.setTime(+morning(now)); at.setDate(at.getDate() + 1); at.setHours(HOUR); }      // overdue: tomorrow
+    const line = (t) => say(t).replace(/([,;\\])/g, "\\$1");             // a calendar file reads a bare comma as the end of a text
     const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//LesNet//Reminders//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "BEGIN:VEVENT",
       `UID:${s.id}@lesnet`, `SEQUENCE:${s.checks.length}`,               // the same event each time, so a later file moves it instead of adding another
       `DTSTAMP:${new Date(now).toISOString().replace(/[-:]|\.\d+/g, "")}`, `DTSTART:${date(at)}T${two(HOUR)}0000`, `DTEND:${date(at)}T${two(HOUR)}1500`,      // no time zone: ten o'clock wherever you are
-      "SUMMARY:Look at a spot again", "DESCRIPTION:Check it in LesNet and compare it with last time.", `URL:${site}`, "TRANSP:TRANSPARENT",
-      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Look at a spot again", "TRIGGER:PT0S", "END:VALARM", "END:VEVENT", "END:VCALENDAR"];
+      `SUMMARY:${line("Look at a spot again")}`, `DESCRIPTION:${line("Check it in LesNet and compare it with last time.")}`, `URL:${site}`, "TRANSP:TRANSPARENT",
+      "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${line("Look at a spot again")}`, "TRIGGER:PT0S", "END:VALARM", "END:VEVENT", "END:VCALENDAR"];
     return lines.join("\r\n") + "\r\n";
   }
   g.LesNetReminders = { next, left, calendar };

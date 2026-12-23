@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_webview">LesNet a besoin d’une version plus récente d’Android System WebView. Mettez-la à jour dans le Play Store, puis rouvrez LesNet.</string>
+    <string name="reminders">Rappels</string>
+    <plurals name="due">
+        <item quantity="one">Une tache est à revoir</item>
+        <item quantity="many">%d taches sont à revoir</item>
+        <item quantity="other">%d taches sont à revoir</item>
+    </plurals>
+    <string name="locked">Ouvrir Mes taches</string>
+    <string name="compare">Comparez-la à la dernière fois.</string>
+</resources>

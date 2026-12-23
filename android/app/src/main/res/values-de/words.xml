@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_webview">LesNet braucht eine neuere Version von Android System WebView. Bitte aktualisieren Sie sie im Play Store und öffnen Sie LesNet dann erneut.</string>
+    <string name="reminders">Erinnerungen</string>
+    <plurals name="due">
+        <item quantity="one">Ein Fleck sollte wieder angesehen werden</item>
+        <item quantity="other">%d Flecken sollten wieder angesehen werden</item>
+    </plurals>
+    <string name="locked">Meine Flecken öffnen</string>
+    <string name="compare">Vergleichen Sie ihn mit dem letzten Mal.</string>
+</resources>

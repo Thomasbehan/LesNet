@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_webview">LesNet ha bisogno di una versione più recente di Android System WebView. Aggiornala dal Play Store, poi riapri LesNet.</string>
+    <string name="reminders">Promemoria</string>
+    <plurals name="due">
+        <item quantity="one">Una macchia è da riguardare</item>
+        <item quantity="many">%d macchie sono da riguardare</item>
+        <item quantity="other">%d macchie sono da riguardare</item>
+    </plurals>
+    <string name="locked">Apri Le mie macchie</string>
+    <string name="compare">Confrontala con l’ultima volta.</string>
+</resources>

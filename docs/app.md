@@ -78,6 +78,22 @@ A dark spot that touches the edge of the photo can still look pale, because it c
 
 The blood view shows redness only, so a black spot looks pale there.
 
+### Languages
+
+The app speaks English, German, Spanish, French, Italian and Brazilian Portuguese. It follows the browser or phone, and a
+menu on the first screen changes it. Each language is one file, `words-xx.js`, that pairs every English text with its
+translation. The screens themselves are written once, in English, and `words.js` swaps the text as it appears. A text with
+no translation stays in English.
+
+**The translations were made by computer, and no doctor or native speaker has checked them.** The app says so under the menu.
+As a check, 99 lines that matter for safety were put back into English by a separate computer pass that wasn't shown the
+original. It found no reversed advice, but it did find lines that were vague, too soft or clumsy. Between 28 and 47 texts in
+each language were rewritten, and a second blind pass over those found nothing that changes the advice. The few
+sentences about growth on a tracked spot were written after that and haven't been through it. None of this is a substitute for
+a doctor who speaks the language. Corrections are welcome: change the line in `words-xx.js` and open a pull request.
+
+If you change an English text, change its key in all five files too. `tests/test_app_words.py` fails until you do.
+
 ## Where photos go
 
 | | Leaves the device? | Kept? |
@@ -197,6 +213,7 @@ the app and installing it again. An iPhone version needs a Mac and an Apple deve
 | Where | What |
 |---|---|
 | `lesnet/static/app/app.js` | screens, scanner, tracker, motion |
+| `lesnet/static/app/words.js` | picks the language and swaps the text; `words-de.js`, `-es`, `-fr`, `-it` and `-pt` hold the translations |
 | `lesnet/static/app/lock.js` | the lock on My spots |
 | `lesnet/static/app/report.js` | the summary for a doctor, as a page and as text |
 | `lesnet/static/app/remind.js` | when each spot is due another look, and the calendar file that says so |

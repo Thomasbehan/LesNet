@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_webview">O LesNet precisa de uma versão mais recente do Android System WebView. Atualize na Play Store e abra o LesNet de novo.</string>
+    <string name="reminders">Lembretes</string>
+    <plurals name="due">
+        <item quantity="one">Está na hora de olhar uma mancha de novo</item>
+        <item quantity="many">Está na hora de olhar %d manchas de novo</item>
+        <item quantity="other">Está na hora de olhar %d manchas de novo</item>
+    </plurals>
+    <string name="locked">Abrir Minhas manchas</string>
+    <string name="compare">Compare com a última vez.</string>
+</resources>
