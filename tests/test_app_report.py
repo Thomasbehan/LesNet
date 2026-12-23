@@ -57,6 +57,30 @@ def test_warning_signs_are_those_of_the_latest_check():
     assert 'None of the warning signs' in run("R.page('', [spot(1)], words)")
 
 
+LIKELY = """[['nevus', .6], ['seborrheic keratosis', .2], ['other harmless spot', .1], ['basal cell carcinoma', .06],
+  ['melanoma', .04]].map(([label, p]) => ({ label, p }))"""
+
+
+@pytest.mark.parametrize('level, flags, rule', [
+    ('low', '{}', []), ('unsure', '{}', []),
+    ('check', '{ flagged: true }', ['basal cell carcinoma']),  # never flagged without saying for what
+    ('check', '{ flagged: true, melFlag: true }', ['melanoma']),
+    ('soon', '{ flagged: true, melFlag: true }', ['melanoma']),
+    ('check', '{ flagged: false }', [])])                                               # only the person's own signs
+def test_what_needs_ruling_out_comes_before_a_harmless_name(level, flags, rule):
+    new = run(f"R.sort({LIKELY}, '{level}', {flags})")
+    assert rule == [q['label'] for q in new['rule']][:len(rule)] and bool(rule) == bool(new['rule'])
+    assert [q['label'] for q in new['also']] == ['nevus', 'seborrheic keratosis', 'other harmless spot']
+    saved = run(f"((s) => R.sort([...s.rule, ...s.also], '{level}'))(R.sort({LIKELY}, '{level}', {flags}))")
+    assert saved == new  # a saved check reads the same later
+
+
+def test_a_flagged_check_leads_with_the_cancer_in_the_summary():
+    text = run("R.text('', [spot(0, { checks: [check(1, { level: 'soon' })] })], words)")
+    assert 'Possible matches: melanoma 20%, nevus 70%' in text
+    assert 'Possible matches: nevus 70%, melanoma 20%' in run("R.text('', [spot(1)], words)")
+
+
 def test_the_app_gives_no_change_in_width():
     """Each photo is zoomed to the spot, which hides growth, so a figure from two photos would be false comfort."""
     with open(os.path.join(site.STATIC, 'app', 'app.js'), encoding='utf-8') as f:

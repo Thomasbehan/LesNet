@@ -19,7 +19,8 @@
   }
   function whole(t) {
     if (exact.has(t)) return exact.get(t); if (small.has(t)) return small.get(t);
-    for (const [re, holes, other] of shapes) { const m = re.exec(t); if (m) return other.replace(HOLE, (_, k) => { const v = m[holes.indexOf(k) + 1]; return k === "x" || k === "y" ? say(v, true) : v; }); }
+    // An {x} never runs on into the next sentence: that one has a translation of its own.
+    for (const [re, holes, other] of shapes) { const m = re.exec(t); if (m && !holes.some((k, i) => (k === "x" || k === "y") && /[.?!] /.test(m[i + 1]))) return other.replace(HOLE, (_, k) => { const v = m[holes.indexOf(k) + 1]; return k === "x" || k === "y" ? say(v, true) : v; }); }
     const bare = /[^.]\.$/.test(t) ? whole(t.slice(0, -1)) : null; return bare == null ? null : bare + ".";      // the app adds the full stop itself in places
   }
   // Texts are often several sentences, or a list, put together by the app: translate the longest runs it knows.
